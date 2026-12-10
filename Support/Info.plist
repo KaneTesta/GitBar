@@ -22,6 +22,8 @@
 	<string>4</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>GitBar accesses your selected Git repository to show its history and switch branches.</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>

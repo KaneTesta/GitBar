@@ -19,4 +19,13 @@ swift test
 open ".build/GitBar.app"
 ```
 
-The script builds and ad-hoc signs a local application bundle. To quit the running menu bar app, open its ellipsis menu and choose **Quit GitBar**.
+The script builds and signs a local application bundle. It uses ad-hoc signing by default. If macOS keeps asking for folder access after rebuilds, sign successive builds with the same Apple Development or Developer ID Application identity.
+
+```sh
+security find-identity -v -p codesigning
+GITBAR_SIGN_IDENTITY="<your signing identity>" ./build-app.sh
+```
+
+macOS manages folder access approval. You may need to approve access once when switching from an ad-hoc build to a certificate-signed build.
+
+To quit GitBar, open its ellipsis menu and choose **Quit GitBar**.

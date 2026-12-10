@@ -9,6 +9,14 @@ When the working tree has changes, the dotted row above the graph shows the file
 
 GitBar remembers the repositories you open and restores the last selection on launch. It also imports the repository saved by Branchline. It reads up to 180 commits from the local branches and detached HEAD, refreshes when the popover opens, and runs no periodic background tasks.
 
+## Review and sync changes
+
+Click a file in the commit or working-tree sidebar to open its diff in a floating window. Use Escape to close it. For a file with both staged and unstaged changes, switch between the two in the window header. Right-click a commit and choose **New Branch Here…** to create and check out a branch at that commit.
+
+Use **Fetch** in the ellipsis menu to update the current branch’s ahead/behind counts. **Push** sends the branch to its configured upstream, and **Publish Branch** sets up tracking on origin. **Pull** only fast-forwards. If both sides have new commits, GitBar leaves your branch in place.
+
+**Pull Requests** in the ellipsis menu lists recent GitHub PRs and places PRs from your current branch first. Click one to open it in GitHub. The list uses your GitHub CLI sign-in.
+
 ## Clone from GitHub
 
 Open the repository dropdown and choose **Clone from GitHub**. Sign in with `gh auth login --hostname github.com` to browse repositories your account can access. You can also enter `owner/repository` or paste a GitHub URL, including a public repo without signing in. Select a result and choose the parent folder for the checkout. GitBar opens the cloned repository and remembers it in the dropdown.

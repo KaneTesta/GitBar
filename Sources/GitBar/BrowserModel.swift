@@ -8,6 +8,7 @@ final class BrowserModel {
     enum Sidebar {
         case commit(Commit)
         case workingTree
+        case stashes
     }
 
     private(set) var repository: URL?
@@ -22,7 +23,8 @@ final class BrowserModel {
     private(set) var selectedDetails: CommitDetails?
     private(set) var detailsError: String?
     private(set) var workingTreeError: String?
-    private(set) var commitNotice: String?
+    private(set) var workingTreeNotice: String?
+    private(set) var stashes: [GitStash] = []
     var commitTitle = ""
     var commitDescription = ""
     var error: String?
@@ -96,28 +98,65 @@ final class BrowserModel {
         detailsError = nil
     }
 
-    func stage(_ file: WorkingTreeFile) {
-        performWorkingTreeChange { try $0.stage(file) }
+    func stage(_ files: [WorkingTreeFile]) {
+        performWorkingTreeChange { try $0.stage(files) }
+    }
+
+    func unstage(_ files: [WorkingTreeFile]) {
+        performWorkingTreeChange { try $0.unstage(files) }
     }
 
     func stageAll() {
         performWorkingTreeChange { try $0.stageAll() }
     }
 
+    func stashChanges() {
+        guard (snapshot?.changedFileCount ?? 0) > 0 else { return }
+        performWorkingTreeChange(notice: "Changes stashed") { try $0.stashChanges() }
+    }
+
+    func inspectStashes() {
+        guard let repository, !busy else { return }
+        closeSidebar()
+        sidebar = .stashes
+        workingTreeError = nil
+        workingTreeNotice = nil
+        stashes = []
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                stashes = try await Task.detached(priority: .userInitiated) {
+                    try Repository.open(repository).stashes()
+                }.value
+            } catch {
+                workingTreeError = error.localizedDescription
+            }
+        }
+    }
+
+    func applyStash(_ stash: GitStash) {
+        performWorkingTreeChange(notice: "Stash applied") { try $0.applyStash(stash) }
+    }
+
     func commitChanges() {
         guard snapshot?.workingTree.contains(where: \.isStaged) == true else { return }
         let title = commitTitle
         let description = commitDescription
-        performWorkingTreeChange(committing: true) {
+        performWorkingTreeChange(notice: "Commit created", committing: true) {
             try $0.commit(title: title, description: description)
         }
     }
 
-    private func performWorkingTreeChange(committing: Bool = false, _ operation: @escaping @Sendable (Repository) throws -> Void) {
+    private func performWorkingTreeChange(
+        notice: String? = nil,
+        committing: Bool = false,
+        _ operation: @escaping @Sendable (Repository) throws -> Void
+    ) {
         guard let repository, !busy else { return }
         busy = true
         workingTreeError = nil
-        commitNotice = nil
+        workingTreeNotice = nil
         Task {
             defer { busy = false }
             do {
@@ -127,8 +166,8 @@ final class BrowserModel {
                 if committing {
                     commitTitle = ""
                     commitDescription = ""
-                    commitNotice = "Commit created"
                 }
+                workingTreeNotice = notice
             } catch {
                 workingTreeError = error.localizedDescription
             }
@@ -192,7 +231,8 @@ final class BrowserModel {
                     commitTitle = ""
                     commitDescription = ""
                     workingTreeError = nil
-                    commitNotice = nil
+                    workingTreeNotice = nil
+                    stashes = []
                 }
                 self.repository = repo.root
                 snapshot = result

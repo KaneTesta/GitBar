@@ -1,10 +1,13 @@
+import AppKit
 import GitBarCore
 import SwiftUI
 
 struct WorkingTreeSidebar: View {
     @Bindable var model: BrowserModel
+    @State private var selection: Set<WorkingTreeFile.ID> = []
 
     private var files: [WorkingTreeFile] { model.snapshot?.workingTree ?? [] }
+    private var selectedFiles: [WorkingTreeFile] { files.filter { selection.contains($0.id) } }
     private var stagedCount: Int { files.count(where: \.isStaged) }
     private var canCommit: Bool {
         stagedCount > 0 && !model.commitTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.busy
@@ -29,22 +32,39 @@ struct WorkingTreeSidebar: View {
                 .strokeBorder(.primary.opacity(0.075), lineWidth: 0.7)
                 .allowsHitTesting(false)
         }
+        .onChange(of: files.map(\.id)) { _, ids in selection.formIntersection(ids) }
         .accessibilityIdentifier("working-tree-sidebar")
     }
 
     private var staging: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text("\(stagedCount) of \(files.count) staged")
+            HStack(spacing: 5) {
+                Text(selection.isEmpty ? "\(stagedCount) of \(files.count) staged" : "\(selectedFiles.count) selected")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
+                if !selectedFiles.isEmpty {
+                    IndexButton(symbol: "plus", title: "Stage selected files",
+                                disabled: model.busy || !selectedFiles.contains(where: \.canStage)) {
+                        model.stage(selectedFiles)
+                    }
+                    IndexButton(symbol: "minus", title: "Unstage selected files",
+                                disabled: model.busy || !selectedFiles.contains(where: \.isStaged)) {
+                        model.unstage(selectedFiles)
+                    }
+                }
                 Button("Stage All", action: model.stageAll)
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .controlSize(.mini)
                     .disabled(model.busy || !files.contains(where: \.canStage))
                     .accessibilityIdentifier("stage-all")
+                Button("Stash", action: model.stashChanges)
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                    .disabled(model.busy || files.isEmpty)
+                    .help("Stash staged, unstaged, and untracked files")
+                    .accessibilityIdentifier("stash-changes")
             }
             if files.isEmpty {
                 Text("Working tree is clean")
@@ -55,7 +75,11 @@ struct WorkingTreeSidebar: View {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(files) { file in
-                            WorkingTreeRow(file: file, busy: model.busy) { model.stage(file) }
+                            WorkingTreeRow(
+                                file: file, selected: selection.contains(file.id), busy: model.busy,
+                                select: { select(file.id) }, stage: { model.stage([file]) },
+                                unstage: { model.unstage([file]) }
+                            )
                         }
                     }
                 }
@@ -64,6 +88,14 @@ struct WorkingTreeSidebar: View {
         .frame(maxHeight: .infinity)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private func select(_ id: WorkingTreeFile.ID) {
+        if NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+            if !selection.insert(id).inserted { selection.remove(id) }
+        } else {
+            selection = [id]
+        }
     }
 
     private var composer: some View {
@@ -113,7 +145,7 @@ struct WorkingTreeSidebar: View {
                 if model.busy {
                     ProgressView()
                         .controlSize(.mini)
-                } else if let notice = model.commitNotice {
+                } else if let notice = model.workingTreeNotice {
                     Label(notice, systemImage: "checkmark.circle")
                         .font(.system(size: 11))
                         .foregroundStyle(.teal)
@@ -134,37 +166,62 @@ struct WorkingTreeSidebar: View {
 
 private struct WorkingTreeRow: View {
     let file: WorkingTreeFile
+    let selected: Bool
     let busy: Bool
+    let select: () -> Void
     let stage: () -> Void
+    let unstage: () -> Void
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: file.isConflicted ? "exclamationmark.triangle" : file.kind.symbol)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(file.isConflicted ? .orange : file.kind.tint)
-                .frame(width: 12)
-                .accessibilityHidden(true)
-            Text(file.path.replacingOccurrences(of: "\n", with: "⏎"))
-                .font(.system(size: 11))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(file.previousPath.map { "\($0) → \(file.path)" } ?? file.path)
-            Spacer(minLength: 4)
-            if file.isStaged {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.teal)
-                    .help("Staged")
-                    .accessibilityLabel("Staged")
+        HStack(spacing: 5) {
+            Button(action: select) {
+                HStack(spacing: 7) {
+                    Image(systemName: file.isConflicted ? "exclamationmark.triangle" : file.kind.symbol)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(file.isConflicted ? .orange : file.kind.tint)
+                        .frame(width: 12)
+                        .accessibilityHidden(true)
+                    Text(file.path.replacingOccurrences(of: "\n", with: "⏎"))
+                        .font(.system(size: 11))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 25)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help("\(file.previousPath.map { "\($0) → \(file.path)" } ?? file.path)\n⌘-click to select multiple files.")
+
             if file.canStage {
-                Button("Stage", action: stage)
-                    .buttonStyle(.glass)
-                    .controlSize(.mini)
-                    .disabled(busy)
-                    .accessibilityLabel("Stage \(file.path)")
+                IndexButton(symbol: "plus", title: "Stage \(file.path)", disabled: busy, action: stage)
+            }
+            if file.isStaged {
+                IndexButton(symbol: "minus", title: "Unstage \(file.path)", disabled: busy, action: unstage)
             }
         }
-        .frame(minHeight: 25)
+        .padding(.horizontal, 4)
+        .background(selected ? .teal.opacity(0.13) : .clear, in: .rect(cornerRadius: 7))
+    }
+}
+
+private struct IndexButton: View {
+    let symbol: String
+    let title: String
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .frame(width: 12, height: 12)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.mini)
+        .disabled(disabled)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }

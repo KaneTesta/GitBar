@@ -101,6 +101,8 @@ struct PopoverView: View {
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
                             .disabled(model.busy || model.repository == nil)
+                        Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
+                            .disabled(model.busy || model.repository == nil)
                         Divider()
                         Button("Quit GitBar", systemImage: "power") { NSApp.terminate(nil) }
                             .disabled(model.busy)

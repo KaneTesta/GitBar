@@ -252,6 +252,8 @@ private struct SidebarPanelContent: View {
             )
         case .workingTree:
             WorkingTreeSidebar(model: model)
+        case .stashes:
+            StashSidebar(model: model)
         }
     }
 }

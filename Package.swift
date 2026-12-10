@@ -8,6 +8,7 @@ let package = Package(
     targets: [
         .target(name: "GitBarCore"),
         .executableTarget(name: "GitBar", dependencies: ["GitBarCore"]),
-        .testTarget(name: "GitBarCoreTests", dependencies: ["GitBarCore"])
+        .testTarget(name: "GitBarCoreTests", dependencies: ["GitBarCore"]),
+        .testTarget(name: "GitBarTests", dependencies: ["GitBar"])
     ]
 )

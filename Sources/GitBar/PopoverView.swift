@@ -4,6 +4,8 @@ import SwiftUI
 
 struct PopoverView: View {
     let model: BrowserModel
+    var compactWidth = PanelPlacement.defaultCompactWidth
+    var sidebarWidth = PanelPlacement.defaultSidebarWidth
     @State private var showingBranches = false
     @State private var query = ""
     @FocusState private var searchFocused: Bool
@@ -11,12 +13,12 @@ struct PopoverView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             mainColumn
-            if let commit = model.selectedCommit {
+            if sidebarWidth > 12, let commit = model.selectedCommit {
                 CommitSidebar(
                     commit: commit, details: model.selectedDetails, error: model.detailsError,
                     close: model.closeCommitDetails
                 )
-                .frame(width: 318, height: 356)
+                .frame(width: sidebarWidth - 12, height: 356)
                 .padding(.vertical, 12)
                 .padding(.trailing, 12)
             }
@@ -57,7 +59,7 @@ struct PopoverView: View {
             }
         }
         .padding(12)
-        .frame(width: 426)
+        .frame(width: compactWidth)
     }
 
     private var header: some View {

@@ -1,15 +1,19 @@
 import AppKit
-import SwiftUI
 
 @main
-struct GitBarApp: App {
-    @State private var model = BrowserModel()
+@MainActor
+final class GitBarApp: NSObject, NSApplicationDelegate {
+    private var controller: StatusPanelController?
 
-    var body: some Scene {
-        MenuBarExtra("GitBar", systemImage: "arrow.triangle.branch") {
-            PopoverView(model: model)
-                .onAppear { model.refresh() }
-        }
-        .menuBarExtraStyle(.window)
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = GitBarApp()
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        controller = StatusPanelController()
     }
 }

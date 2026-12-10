@@ -12,6 +12,7 @@ final class BrowserModel {
     }
 
     private(set) var repository: URL?
+    private(set) var repositories: [URL]
     private(set) var snapshot: RepositorySnapshot?
     private(set) var busy = false
     private(set) var checkingOut: String?
@@ -35,12 +36,19 @@ final class BrowserModel {
 
     init(preference: RepositoryPreference = RepositoryPreference()) {
         self.preference = preference
-        repository = preference.load()
+        let saved = preference.repositories()
+        repositories = saved
+        repository = saved.first
     }
 
     func refresh() {
         guard let repository, !busy else { return }
         load(repository, save: false)
+    }
+
+    func selectRepository(_ folder: URL) {
+        guard folder != repository else { return }
+        load(folder, save: true)
     }
 
     func chooseRepository() {
@@ -248,6 +256,7 @@ final class BrowserModel {
                 self.repository = repo.root
                 snapshot = result
                 if save {
+                    repositories = [repo.root] + repositories.filter { $0 != repo.root }
                     do {
                         try preference.save(repo.root)
                     } catch {

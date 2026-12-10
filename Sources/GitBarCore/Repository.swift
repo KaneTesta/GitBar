@@ -213,16 +213,23 @@ public struct RepositoryPreference: Sendable {
         self.file = file
     }
 
-    public func load() -> URL? {
-        guard let data = try? Data(contentsOf: file),
-              let path = try? JSONDecoder().decode(String.self, from: data),
-              path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
-        return URL(filePath: path, directoryHint: .isDirectory)
+    public func load() -> URL? { repositories().first }
+
+    public func repositories() -> [URL] {
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        let decoder = JSONDecoder()
+        let paths = (try? decoder.decode([String].self, from: data))
+            ?? (try? decoder.decode(String.self, from: data)).map { [$0] } ?? []
+        return paths.compactMap { path in
+            guard path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
+            return URL(filePath: path, directoryHint: .isDirectory)
+        }
     }
 
     public func save(_ root: URL) throws {
+        let paths = [root.path] + repositories().map(\.path).filter { $0 != root.path }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(root.path).write(to: file, options: .atomic)
+        try JSONEncoder().encode(paths).write(to: file, options: .atomic)
     }
 }
 

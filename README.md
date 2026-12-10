@@ -2,12 +2,12 @@
 
 GitBar is a native macOS 26 menu bar app for browsing a Git commit graph and switching local branches. The graph scrolls within a 280-point viewport and fades at the bottom when more history is available.
 
-Click the branch icon in the menu bar to open GitBar. Use the folder button to choose a Git repository. Click a branch in the graph to check it out, or use **Branches** to find any local branch. Click a commit to expand its author, message, and changed files in the right sidebar. Use its close button to collapse the view. Double-click a commit or its graph dot to check out that revision in detached HEAD. Click a branch label to return to a branch. Git protects conflicting uncommitted edits and reports why it refused a checkout.
+Click the branch icon in the menu bar to open GitBar. Click the repository name to switch between saved repositories or open a local folder. Click a branch in the graph to check it out, or use **Branches** to find any local branch. Click a commit to expand its author, message, and changed files in the right sidebar. Use its close button to collapse the view. Double-click a commit or its graph dot to check out that revision in detached HEAD. Click a branch label to return to a branch. Git protects conflicting uncommitted edits and reports why it refused a checkout.
 
 When the working tree has changes, the dotted row above the graph shows the file count. Click it to stage files with **+** or unstage them with **−**. Cmd-click file rows to select several and use the toolbar controls. **Stage All** stages every changed file. **Commit** records the staged changes with your title and optional description. **Stash** saves staged, unstaged, and untracked changes. Use **Stashes** in the ellipsis menu to apply a saved stash and keep its entry.
 
 
-GitBar reuses the repository saved by Branchline. It reads up to 180 commits from the local branches and detached HEAD, refreshes when the popover opens, and runs no periodic background tasks.
+GitBar remembers the repositories you open and restores the last selection on launch. It also imports the repository saved by Branchline. It reads up to 180 commits from the local branches and detached HEAD, refreshes when the popover opens, and runs no periodic background tasks.
 
 ## GitHub avatars
 

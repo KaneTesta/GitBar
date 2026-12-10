@@ -60,9 +60,7 @@ struct PopoverView: View {
                 .glassEffect(.regular.tint(.teal.opacity(0.1)), in: .rect(cornerRadius: 13))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(model.repository?.lastPathComponent ?? "GitBar")
-                    .font(.system(size: 17, weight: .semibold))
-                    .lineLimit(1)
+                repositoryMenu
                 if let snapshot = model.snapshot {
                     HStack(spacing: 5) {
                         Circle()
@@ -89,15 +87,6 @@ struct PopoverView: View {
             }
             GlassEffectContainer(spacing: 7) {
                 HStack(spacing: 7) {
-                    Button(action: model.chooseRepository) {
-                        Image(systemName: "folder")
-                            .frame(width: 17, height: 16)
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.regular)
-                    .disabled(model.busy)
-                    .help("Open repository")
-                    .accessibilityLabel("Open repository")
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
                             .disabled(model.busy || model.repository == nil)
@@ -121,6 +110,39 @@ struct PopoverView: View {
         .padding(.horizontal, 5)
         .padding(.top, 3)
         .padding(.bottom, 12)
+    }
+
+    private var repositoryMenu: some View {
+        Menu {
+            ForEach(model.repositories, id: \.path) { repository in
+                let duplicates = model.repositories.filter { $0.lastPathComponent == repository.lastPathComponent }
+                Button {
+                    model.selectRepository(repository)
+                } label: {
+                    Label(
+                        duplicates.count > 1 ? repository.path : repository.lastPathComponent,
+                        systemImage: repository == model.repository ? "checkmark" : "folder"
+                    )
+                }
+                .help(repository.path)
+            }
+            if !model.repositories.isEmpty { Divider() }
+            Button("Open Local Folder…", systemImage: "folder.badge.plus", action: model.chooseRepository)
+        } label: {
+            HStack(spacing: 6) {
+                Text(model.repository?.lastPathComponent ?? "Choose Repository")
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(model.busy)
+        .accessibilityLabel("Repository: \(model.repository?.lastPathComponent ?? "Choose Repository")")
     }
 
     private func graphHeading(_ snapshot: RepositorySnapshot) -> some View {

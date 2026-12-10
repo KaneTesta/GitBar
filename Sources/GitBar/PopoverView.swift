@@ -1,0 +1,290 @@
+import AppKit
+import GitBarCore
+import SwiftUI
+
+struct PopoverView: View {
+    let model: BrowserModel
+    @State private var showingBranches = false
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            if let error = model.error {
+                errorBanner(error)
+            }
+            if let snapshot = model.snapshot {
+                if showingBranches {
+                    branchList(snapshot)
+                } else {
+                    graphHeading(snapshot)
+                    if snapshot.rows.isEmpty && snapshot.changedFileCount == 0 {
+                        emptyState("No commits yet", detail: nil, symbol: "circle.dashed")
+                    } else {
+                        CommitGraphView(
+                            snapshot: snapshot, busy: model.busy, checkout: model.checkout,
+                            checkoutCommit: model.checkoutCommit, showBranches: openBranches
+                        )
+                    }
+                }
+            } else if model.busy {
+                ProgressView("Loading repository…")
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, minHeight: 140)
+            } else {
+                emptyState("Open a Git repository", detail: "Choose a folder to see its commits and switch branches.", symbol: "folder")
+            }
+        }
+        .padding(12)
+        .frame(width: 426)
+        .onChange(of: model.repository) {
+            showingBranches = false
+            query = ""
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.teal)
+                .frame(width: 38, height: 38)
+                .glassEffect(.regular.tint(.teal.opacity(0.1)), in: .rect(cornerRadius: 13))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.repository?.lastPathComponent ?? "GitBar")
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
+                if let snapshot = model.snapshot {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(snapshot.currentBranch == nil ? Color.secondary : .teal)
+                            .frame(width: 5, height: 5)
+                            .accessibilityHidden(true)
+                        Text(snapshot.currentBranch ?? "Detached HEAD")
+                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .accessibilityLabel("Current branch: \(snapshot.currentBranch ?? "Detached HEAD")")
+                            .accessibilityIdentifier("current-branch")
+                    }
+                }
+            }
+            .help(model.repository?.path ?? "GitBar")
+            Spacer(minLength: 8)
+            if let name = model.checkingOut {
+                ProgressView()
+                    .controlSize(.mini)
+                    .help("Checking out \(name)")
+                    .accessibilityLabel("Checking out \(name)")
+            }
+            GlassEffectContainer(spacing: 7) {
+                HStack(spacing: 7) {
+                    Button(action: model.chooseRepository) {
+                        Image(systemName: "folder")
+                            .frame(width: 17, height: 16)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.regular)
+                    .disabled(model.busy)
+                    .help("Open repository")
+                    .accessibilityLabel("Open repository")
+                    Menu {
+                        Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
+                            .disabled(model.busy || model.repository == nil)
+                        Divider()
+                        Button("Quit GitBar", systemImage: "power") { NSApp.terminate(nil) }
+                            .disabled(model.busy)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .frame(width: 17, height: 16)
+                    }
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.glass)
+                    .controlSize(.regular)
+                    .help("More actions")
+                    .accessibilityLabel("More actions")
+                }
+            }
+        }
+        .padding(.horizontal, 5)
+        .padding(.top, 3)
+        .padding(.bottom, 12)
+    }
+
+    private func graphHeading(_ snapshot: RepositorySnapshot) -> some View {
+        HStack {
+            Text("Commit graph")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: openBranches) {
+                Label("Branches", systemImage: "line.3.horizontal.decrease")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .disabled(snapshot.branches.isEmpty || model.busy)
+        }
+        .padding(.horizontal, 6)
+        .padding(.bottom, 6)
+    }
+
+    private func branchList(_ snapshot: RepositorySnapshot) -> some View {
+        let filter = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let choices = snapshot.branches.filter { filter.isEmpty || $0.name.localizedStandardContains(filter) }
+        return VStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Button {
+                    showingBranches = false
+                    query = ""
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(.glass)
+                .help("Back to graph")
+                .accessibilityLabel("Back to graph")
+
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Find a local branch", text: $query)
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .onSubmit {
+                            if choices.count == 1, let name = choices.first?.name, name != snapshot.currentBranch {
+                                checkoutFromList(name)
+                            }
+                        }
+                }
+                .font(.system(size: 13))
+                .padding(.horizontal, 10)
+                .frame(height: 31)
+                .background(.primary.opacity(0.045), in: Capsule())
+            }
+
+            if choices.isEmpty {
+                ContentUnavailableView.search(text: filter)
+                    .frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(choices) { branch in
+                            BranchChoice(branch: branch, isCurrent: branch.name == snapshot.currentBranch) {
+                                checkoutFromList(branch.name)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 1)
+                }
+                .scrollIndicators(.hidden)
+                .disabled(model.busy)
+            }
+        }
+        .frame(height: 310, alignment: .top)
+        .onAppear { searchFocused = true }
+    }
+
+    private func openBranches() {
+        query = ""
+        showingBranches = true
+    }
+
+    private func checkoutFromList(_ name: String) {
+        showingBranches = false
+        query = ""
+        model.checkout(name)
+    }
+
+    private func emptyState(_ title: String, detail: String?, symbol: String) -> some View {
+        VStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 24, weight: .light))
+                .foregroundStyle(.teal)
+                .accessibilityHidden(true)
+            Text(title).font(.system(size: 14, weight: .semibold))
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                Button("Choose Repository…", action: model.chooseRepository)
+                    .buttonStyle(.glass)
+                    .padding(.top, 3)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 150)
+    }
+
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            ViewThatFits(in: .vertical) {
+                Text(message)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView {
+                    Text(message)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(maxHeight: 77, alignment: .top)
+            Button {
+                model.error = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Dismiss error")
+            .accessibilityLabel("Dismiss error")
+        }
+        .font(.system(size: 11))
+        .padding(9)
+        .background(.orange.opacity(0.09), in: .rect(cornerRadius: 10))
+        .padding(.bottom, 9)
+    }
+}
+
+private struct BranchChoice: View {
+    let branch: Branch
+    let isCurrent: Bool
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: isCurrent ? "checkmark.circle.fill" : "arrow.triangle.branch")
+                    .foregroundStyle(isCurrent ? .teal : Color.secondary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+                Text(branch.name)
+                    .font(.system(size: 12, weight: isCurrent ? .semibold : .regular, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                if !isCurrent {
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .background((isCurrent ? Color.teal : Color.primary).opacity(isCurrent || hovered ? 0.09 : 0),
+                        in: .rect(cornerRadius: 9))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isCurrent)
+        .onHover { hovered = $0 }
+        .help(isCurrent ? "\(branch.name) (current branch)" : "Check out \(branch.name)")
+        .accessibilityLabel(isCurrent ? "\(branch.name), current branch" : "Check out \(branch.name)")
+    }
+}

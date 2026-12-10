@@ -4,6 +4,7 @@ import SwiftUI
 
 struct WorkingTreeSidebar: View {
     @Bindable var model: BrowserModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selection: Set<WorkingTreeFile.ID> = []
 
     private var files: [WorkingTreeFile] { model.snapshot?.workingTree ?? [] }
@@ -98,13 +99,15 @@ struct WorkingTreeSidebar: View {
         }
     }
 
+    private var inputBackground: Color { .black.opacity(colorScheme == .dark ? 0.22 : 0.10) }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Commit title", text: $model.commitTitle)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))
                 .padding(8)
-                .background(.primary.opacity(0.055), in: .rect(cornerRadius: 8))
+                .background(inputBackground, in: .rect(cornerRadius: 8))
                 .disabled(model.busy)
                 .accessibilityIdentifier("commit-title")
 
@@ -114,7 +117,7 @@ struct WorkingTreeSidebar: View {
                 .padding(.horizontal, 4)
                 .padding(.vertical, 5)
                 .frame(height: 57)
-                .background(.primary.opacity(0.045), in: .rect(cornerRadius: 8))
+                .background(inputBackground, in: .rect(cornerRadius: 8))
                 .overlay(alignment: .topLeading) {
                     if model.commitDescription.isEmpty {
                         Text("Description (optional)")

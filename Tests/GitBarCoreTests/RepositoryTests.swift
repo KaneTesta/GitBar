@@ -393,3 +393,29 @@ private struct TestGitError: Error { let text: String }
         #expect(diff.first?.patch.contains("Later edit") == false)
     }
 }
+
+@Test func fetchUpdatesUpstreamCountsWithoutChangingTheWorkingBranch() throws {
+    try withRepository { root in
+        let remote = root.appending(path: ".git/remote.git")
+        try git(root, "init", "--bare", remote.path)
+        try git(root, "remote", "add", "origin", remote.path)
+        try git(root, "push", "-u", "origin", "main")
+        let other = root.appending(path: ".git/other")
+        try git(root, "clone", "-b", "main", remote.path, other.path)
+        try git(other, "config", "user.name", "GitBar test")
+        try git(other, "config", "user.email", "gitbar@example.invalid")
+        try commit(other, file: "remote.txt", contents: "Remote change", message: "Update remote")
+        try git(other, "push", "origin", "main")
+        try commit(root, file: "local.txt", contents: "Local change", message: "Update locally")
+        let repo = try Repository.open(root)
+        let tip = try git(root, "rev-parse", "HEAD")
+        #expect(try repo.snapshot().upstream?.behind == 0)
+
+        try repo.fetch()
+        let snapshot = try repo.snapshot()
+        #expect(snapshot.upstream?.name == "origin/main")
+        #expect(snapshot.upstream?.ahead == 1)
+        #expect(snapshot.upstream?.behind == 1)
+        #expect(try git(root, "rev-parse", "HEAD") == tip)
+    }
+}

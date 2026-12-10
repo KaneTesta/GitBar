@@ -31,8 +31,18 @@ public struct FileDiff: Sendable {
     public let patch: String
 }
 
+public struct UpstreamStatus: Sendable {
+    public let name: String
+    public let ahead: Int
+    public let behind: Int
+}
+
 public struct RepositorySnapshot: Sendable {
     public let currentBranch: String?
+    public let upstream: UpstreamStatus?
+    public let fetchRemote: String?
+    public let hasOrigin: Bool
+
     public let workingTree: [WorkingTreeFile]
     public var changedFileCount: Int { workingTree.count }
     public let branches: [Branch]
@@ -49,8 +59,7 @@ public struct Repository: Sendable {
     }
 
     public func snapshot() throws -> RepositorySnapshot {
-        let currentRef = try Git.run(at: root, ["symbolic-ref", "--quiet", "HEAD"], accepting: [0, 1])
-        let current = currentRef.isEmpty ? nil : String(currentRef.removeTrailingNewline.dropFirst("refs/heads/".count))
+        let current = try currentBranchName()
         let branchOutput = try Git.run(at: root, [
             "for-each-ref", "--sort=refname", "--format=%(refname:strip=2)%00%(objectname)", "refs/heads"
         ])
@@ -75,11 +84,63 @@ public struct Repository: Sendable {
                 shortID: String(fields[2]), subject: String(fields[3]), relativeDate: String(fields[4])
             )
         }
+        let remotes = try remoteNames()
+        let tracking = try current.flatMap { try upstream(for: $0) }
         let graph = CommitGraph(commits: commits, branches: branches, currentBranch: current)
         return RepositorySnapshot(
-            currentBranch: current, workingTree: try workingTreeChanges(),
+            currentBranch: current,
+            upstream: try tracking.flatMap { try compare(to: $0) },
+            fetchRemote: fetchRemote(tracking: tracking, remotes: remotes),
+            hasOrigin: remotes.contains("origin"), workingTree: try workingTreeChanges(),
             branches: branches, rows: graph.rows, laneCount: graph.width
         )
+    }
+
+    private struct TrackingBranch {
+        let ref: String
+        let shortName: String
+        let remote: String
+        let destination: String
+    }
+
+    private func remoteNames() throws -> [String] {
+        try Git.run(at: root, ["remote"]).split(separator: "\n").map(String.init)
+    }
+
+    private func upstream(for branch: String) throws -> TrackingBranch? {
+        let output = try Git.run(at: root, ["for-each-ref", "--format=%(upstream)%00%(upstream:short)%00%(upstream:remotename)%00%(upstream:remoteref)", "refs/heads/\(branch)"])
+        let fields = output.removeTrailingNewline.split(separator: "\0", omittingEmptySubsequences: false)
+        guard fields.count == 4, !fields[0].isEmpty else { return nil }
+        return TrackingBranch(ref: String(fields[0]), shortName: String(fields[1]),
+                              remote: String(fields[2]), destination: String(fields[3]))
+    }
+
+    private func compare(to tracking: TrackingBranch) throws -> UpstreamStatus? {
+        let upstreamID = try Git.run(at: root, ["rev-parse", "--verify", "--quiet", tracking.ref], accepting: [0, 1])
+        guard !upstreamID.isEmpty else { return nil }
+        let counts = try Git.run(at: root, ["rev-list", "--left-right", "--count",
+                                           "HEAD...\(upstreamID.removeTrailingNewline)", "--"])
+            .split(whereSeparator: \.isWhitespace).compactMap { Int($0) }
+        guard counts.count == 2 else { return nil }
+        return UpstreamStatus(name: tracking.shortName, ahead: counts[0], behind: counts[1])
+    }
+
+    private func fetchRemote(tracking: TrackingBranch?, remotes: [String]) -> String? {
+        if let tracking, remotes.contains(tracking.remote) { return tracking.remote }
+        return remotes.contains("origin") ? "origin" : remotes.first
+    }
+
+    private func currentBranchName() throws -> String? {
+        let ref = try Git.run(at: root, ["symbolic-ref", "--quiet", "HEAD"], accepting: [0, 1])
+        return ref.isEmpty ? nil : String(ref.removeTrailingNewline.dropFirst("refs/heads/".count))
+    }
+
+    public func fetch() throws {
+        let tracking = try currentBranchName().flatMap { try upstream(for: $0) }
+        guard let remote = try fetchRemote(tracking: tracking, remotes: remoteNames()) else {
+            throw GitFailure(message: "This repository has no remote to fetch from.")
+        }
+        _ = try Git.run(at: root, ["fetch", "--no-prune", "--no-recurse-submodules", "--", remote], network: true)
     }
 
     private func workingTreeChanges() throws -> [WorkingTreeFile] {
@@ -289,12 +350,12 @@ public struct RepositoryPreference: Sendable {
 }
 
 private enum Git {
-    static func run(at root: URL, _ arguments: [String], accepting: [Int32] = [0]) throws -> String {
-        try String(decoding: runData(at: root, arguments, accepting: accepting), as: UTF8.self)
+    static func run(at root: URL, _ arguments: [String], accepting: [Int32] = [0], network: Bool = false) throws -> String {
+        try String(decoding: runData(at: root, arguments, accepting: accepting, network: network), as: UTF8.self)
     }
 
     static func runData(
-        at root: URL, _ arguments: [String], accepting: [Int32] = [0], input: Data? = nil
+        at root: URL, _ arguments: [String], accepting: [Int32] = [0], input: Data? = nil, network: Bool = false
     ) throws -> Data {
         let task = Process()
         let output = Pipe()
@@ -306,7 +367,7 @@ private enum Git {
         defer { try? errorFile.close() }
 
         task.executableURL = URL(filePath: "/usr/bin/git")
-        task.arguments = ["--no-pager", "-C", root.path] + arguments
+
         let inputURL = input.map { _ in FileManager.default.temporaryDirectory.appending(path: "gitbar-input-\(UUID())") }
         var inputFile: FileHandle?
         defer {
@@ -324,6 +385,18 @@ private enum Git {
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["LC_ALL"] = "C"
+        var gitOptions = ["--no-pager", "-C", root.path]
+        if network {
+            gitOptions += ["-c", "http.lowSpeedLimit=1", "-c", "http.lowSpeedTime=45"]
+            if let gh = GitHubCLI.executable {
+                let bin = URL(filePath: gh).deletingLastPathComponent().path
+                environment["PATH"] = "\(bin):\(environment["PATH"] ?? "/usr/bin:/bin")"
+                environment["GH_PROMPT_DISABLED"] = "1"
+                environment.removeValue(forKey: "GH_DEBUG")
+                gitOptions += ["-c", "credential.https://github.com.helper=!gh auth git-credential"]
+            }
+        }
+        task.arguments = gitOptions + arguments
         task.environment = environment
         try task.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()

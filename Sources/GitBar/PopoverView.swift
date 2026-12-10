@@ -22,6 +22,13 @@ struct PopoverView: View {
             header
             if let error = model.error {
                 errorBanner(error)
+            } else if let activity = model.remoteActivity {
+                ProgressView(activity).controlSize(.mini).padding(.bottom, 8)
+            } else if let notice = model.remoteNotice {
+                Label(notice, systemImage: "checkmark.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.teal)
+                    .padding(.bottom, 8)
             }
             if model.showingGitHubPicker {
                 GitHubPickerView(model: model)
@@ -76,6 +83,14 @@ struct PopoverView: View {
                             .truncationMode(.middle)
                             .accessibilityLabel("Current branch: \(snapshot.currentBranch ?? "Detached HEAD")")
                             .accessibilityIdentifier("current-branch")
+                        if let upstream = snapshot.upstream {
+                            Text("↑\(upstream.ahead) ↓\(upstream.behind)")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                                .help("Compared with \(upstream.name) as of the last fetch")
+                                .accessibilityLabel("\(upstream.ahead) ahead, \(upstream.behind) behind \(upstream.name)")
+                        }
                     }
                 }
             }
@@ -92,6 +107,8 @@ struct PopoverView: View {
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                        Button("Fetch", systemImage: "arrow.clockwise.circle", action: model.fetch)
+                            .disabled(model.busy || model.snapshot?.fetchRemote == nil || model.showingGitHubPicker)
                         Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Divider()

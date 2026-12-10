@@ -16,6 +16,8 @@ final class BrowserModel {
     private(set) var snapshot: RepositorySnapshot?
     private(set) var busy = false
     private(set) var checkingOut: String?
+    private(set) var remoteActivity: String?
+    private(set) var remoteNotice: String?
     private(set) var cloning: String?
     var showingGitHubPicker = false
     private(set) var sidebar: Sidebar?
@@ -133,6 +135,41 @@ final class BrowserModel {
         guard (snapshot?.changedFileCount ?? 0) > 0 else { return }
         closeSidebar()
         sidebar = .workingTree
+    }
+
+    func fetch() {
+        runRemoteAction("Fetching…", completed: "Fetch complete") { try $0.fetch() }
+    }
+
+    private func runRemoteAction(
+        _ activity: String, completed: String, operation: @escaping @Sendable (Repository) throws -> Void
+    ) {
+        guard let repository, !busy else { return }
+        busy = true
+        error = nil
+        remoteNotice = nil
+        remoteActivity = activity
+        Task {
+            defer {
+                remoteActivity = nil
+                busy = false
+            }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try operation(Repository.open(repository))
+                }.value
+                remoteNotice = completed
+            } catch {
+                self.error = error.localizedDescription
+            }
+            do {
+                snapshot = try await Task.detached(priority: .userInitiated) {
+                    try Repository.open(repository).snapshot()
+                }.value
+            } catch {
+                self.error = self.error ?? "Couldn’t refresh the graph. \(error.localizedDescription)"
+            }
+        }
     }
 
     func showDiff(for file: CommitFile, in commit: Commit) {
@@ -259,6 +296,7 @@ final class BrowserModel {
         guard let repository, !busy else { return }
         busy = true
         checkingOut = label
+        remoteNotice = nil
         error = nil
         Task {
             defer {
@@ -294,6 +332,7 @@ final class BrowserModel {
         busy = true
         error = nil
         cloning = source?.fullName
+        if save { remoteNotice = nil }
         Task {
             defer {
                 busy = false

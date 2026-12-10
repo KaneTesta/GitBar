@@ -184,16 +184,11 @@ struct PopoverView: View {
             Button("Open Local Folder…", systemImage: "folder.badge.plus", action: model.chooseRepository)
             Button("Clone from GitHub…", systemImage: "arrow.down.to.line", action: model.openGitHubPicker)
         } label: {
-            HStack(spacing: 6) {
-                Text(model.repository?.lastPathComponent ?? "Choose Repository")
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
+            Text(model.repository?.lastPathComponent ?? "Choose Repository")
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
         }
-        .menuIndicator(.hidden)
+        .menuIndicator(.visible)
         .buttonStyle(.glass)
         .controlSize(.small)
         .disabled(model.busy)

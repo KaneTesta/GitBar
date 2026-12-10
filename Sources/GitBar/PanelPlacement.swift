@@ -29,3 +29,35 @@ struct PanelPlacement {
         return CGRect(x: left, y: top - height, width: width, height: height)
     }
 }
+
+struct SidebarReveal {
+    let fromWidth: CGFloat
+    let to: CGRect
+
+    func frame(at fraction: CGFloat) -> CGRect {
+        guard fraction > 0 else {
+            return CGRect(x: to.minX, y: to.minY, width: fromWidth, height: to.height)
+        }
+        guard fraction < 1 else { return to }
+
+        // Solve the time axis of cubic-bezier(0.22, 0.72, 0.22, 1) before sampling its progress axis.
+        var lower: CGFloat = 0
+        var upper: CGFloat = 1
+        for _ in 0..<16 {
+            let t = (lower + upper) / 2
+            if Self.coordinate(t, 0.22, 0.22) < fraction {
+                lower = t
+            } else {
+                upper = t
+            }
+        }
+
+        let progress = Self.coordinate((lower + upper) / 2, 0.72, 1)
+        return CGRect(x: to.minX, y: to.minY, width: fromWidth + (to.width - fromWidth) * progress, height: to.height)
+    }
+
+    private static func coordinate(_ t: CGFloat, _ first: CGFloat, _ second: CGFloat) -> CGFloat {
+        let remaining = 1 - t
+        return 3 * remaining * remaining * t * first + 3 * remaining * t * t * second + t * t * t
+    }
+}

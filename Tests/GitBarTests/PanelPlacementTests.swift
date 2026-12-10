@@ -30,3 +30,21 @@ import Testing
     #expect(compact.maxY == expanded.maxY)
     #expect(placement.expandedWidth > placement.compactWidth)
 }
+
+@Test func sidebarRevealChangesOnlyWidthWithCubicEasing() {
+    let target = CGRect(x: 500, y: 90, width: 756, height: 383)
+    let reveal = SidebarReveal(fromWidth: 426, to: target)
+    let origin = CGPoint(x: 500, y: 90)
+    #expect(reveal.frame(at: 0).width == 426)
+    #expect(reveal.frame(at: 0).origin == origin)
+    #expect(reveal.frame(at: 0.25).width > 426 + (756 - 426) * 0.25)
+    #expect(reveal.frame(at: 0.25).origin == origin)
+    #expect(reveal.frame(at: 0.5).height == target.height)
+    #expect(reveal.frame(at: 1) == target)
+
+    let compact = CGRect(x: target.minX, y: target.minY, width: 426, height: target.height)
+    let interrupted = SidebarReveal(fromWidth: reveal.frame(at: 0.25).width, to: compact)
+    #expect(interrupted.frame(at: 0) == reveal.frame(at: 0.25))
+    #expect(interrupted.frame(at: 0.5).width < interrupted.frame(at: 0).width)
+    #expect(interrupted.frame(at: 1) == compact)
+}

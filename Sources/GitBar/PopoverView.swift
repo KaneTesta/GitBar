@@ -5,37 +5,16 @@ import SwiftUI
 struct PopoverView: View {
     let model: BrowserModel
     var compactWidth = PanelPlacement.defaultCompactWidth
-    var sidebarWidth = PanelPlacement.defaultSidebarWidth
     @State private var showingBranches = false
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            mainColumn
-            if sidebarWidth > 12, let sidebar = model.sidebar {
-                sidebarContent(sidebar)
-                .frame(width: sidebarWidth - 12, height: 356)
-                .padding(.vertical, 12)
-                .padding(.trailing, 12)
+        mainColumn
+            .onChange(of: model.repository) {
+                showingBranches = false
+                query = ""
             }
-        }
-        .onChange(of: model.repository) {
-            showingBranches = false
-            query = ""
-        }
-    }
-
-    @ViewBuilder
-    private func sidebarContent(_ sidebar: BrowserModel.Sidebar) -> some View {
-        switch sidebar {
-        case .commit(let commit):
-            CommitSidebar(
-                commit: commit, details: model.selectedDetails, error: model.detailsError, close: model.closeSidebar
-            )
-        case .workingTree:
-            WorkingTreeSidebar(model: model)
-        }
     }
 
     private var mainColumn: some View {

@@ -12,9 +12,17 @@ final class StatusPanelController: NSObject {
         backing: .buffered,
         defer: true
     )
-    private var host: NSHostingView<StatusPanelContent>?
+    private let canvas = PanelCanvas()
+    private let sidebarViewport = NSClipView()
+    private var graphHost: NSHostingView<GraphPanelContent>?
+    private var sidebarHost: NSHostingView<SidebarPanelContent>?
+    private var graphHeight: CGFloat = 228
     private var placement: PanelPlacement?
     private var targetFrame: CGRect?
+    private var displayLink: CADisplayLink?
+    private var reveal: SidebarReveal?
+    private var revealStart: CFTimeInterval = 0
+    private let revealDuration: CFTimeInterval = 0.32
     private var outsideClicks: Any?
     private var keyboardEvents: Any?
 
@@ -34,6 +42,16 @@ final class StatusPanelController: NSObject {
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.setAccessibilityLabel("GitBar")
+
+        let glass = NSGlassEffectView(frame: CGRect(origin: .zero, size: panel.frame.size))
+        glass.cornerRadius = 20
+        glass.style = .regular
+        canvas.frame = glass.bounds
+        canvas.autoresizingMask = [.width, .height]
+        canvas.clipsToBounds = true
+        sidebarViewport.drawsBackground = false
+        glass.contentView = canvas
+        panel.contentView = glass
     }
 
     @objc private func togglePanel() {
@@ -52,58 +70,114 @@ final class StatusPanelController: NSObject {
         let placement = PanelPlacement(statusItem: buttonFrame, visibleFrame: screen.visibleFrame)
         self.placement = placement
 
-        let openingSize = CGSize(
-            width: model.sidebar == nil ? placement.compactWidth : placement.expandedWidth,
-            height: targetFrame?.height ?? (model.snapshot == nil ? 228 : 384)
-        )
-        let initialFrame = placement.frame(for: openingSize)
+        let initialFrame = placement.frame(for: targetSize(in: placement))
         targetFrame = initialFrame
-        panel.setFrame(initialFrame, display: false)
-
-        let content = StatusPanelContent(
-            model: model, compactWidth: placement.compactWidth,
-            sidebarWidth: placement.expandedWidth - placement.compactWidth
-        ) { [weak self] size in
-            self?.resize(to: size)
-        }
-        if let host {
-            host.rootView = content
-        } else {
-            let host = NSHostingView(rootView: content)
-            host.sizingOptions = []
-            let bounds = CGRect(origin: .zero, size: initialFrame.size)
-            let glass = NSGlassEffectView(frame: bounds)
-            glass.cornerRadius = 20
-            glass.style = .regular
-            host.frame = bounds
-            host.autoresizingMask = [.width, .height]
-            glass.contentView = host
-            panel.contentView = glass
-            self.host = host
-        }
-
+        setFrame(initialFrame)
+        prepareHosts(for: placement)
         panel.makeKeyAndOrderFront(nil)
         statusItem.button?.state = .on
         monitorDismissal()
         model.refresh()
     }
 
-    private func resize(to size: CGSize) {
-        guard size.width > 0, size.height > 0, let placement else { return }
-        let frame = placement.frame(for: size)
-        guard frame != targetFrame else { return }
-        let widthChanged = frame.width != targetFrame?.width
-        targetFrame = frame
-
-        if panel.isVisible && widthChanged && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.32
-                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.72, 0.22, 1)
-                panel.animator().setFrame(frame, display: true)
-            }
-        } else {
-            panel.setFrame(frame, display: true)
+    private func prepareHosts(for placement: PanelPlacement) {
+        let graph = GraphPanelContent(model: model, compactWidth: placement.compactWidth) { [weak self] height in
+            self?.graphHeightDidChange(height)
+        } selectionChanged: { [weak self] in
+            self?.resize()
         }
+        let sidebar = SidebarPanelContent(
+            model: model, width: placement.expandedWidth - placement.compactWidth
+        )
+        if let graphHost, let sidebarHost {
+            graphHost.rootView = graph
+            sidebarHost.rootView = sidebar
+        } else {
+            let graphHost = NSHostingView(rootView: graph)
+            let sidebarHost = NSHostingView(rootView: sidebar)
+            graphHost.sizingOptions = []
+            sidebarHost.sizingOptions = []
+            canvas.addSubview(graphHost)
+            sidebarViewport.documentView = sidebarHost
+            canvas.addSubview(sidebarViewport)
+            self.graphHost = graphHost
+            self.sidebarHost = sidebarHost
+        }
+        layoutHosts(in: placement)
+    }
+
+    private func layoutHosts(in placement: PanelPlacement) {
+        // These frames are independent of the window's animated width.
+        graphHost?.frame = CGRect(
+            x: 0, y: 0, width: placement.compactWidth, height: min(graphHeight, placement.maximumHeight)
+        )
+        sidebarHost?.frame = CGRect(
+            x: 0, y: 0, width: placement.expandedWidth - placement.compactWidth,
+            height: min(SidebarPanelContent.height, placement.maximumHeight)
+        )
+    }
+
+    private func graphHeightDidChange(_ height: CGFloat) {
+        guard height > 0, graphHeight != height, let placement else { return }
+        graphHeight = height
+        layoutHosts(in: placement)
+        resize()
+    }
+
+    private func targetSize(in placement: PanelPlacement) -> CGSize {
+        let sidebarOpen = model.sidebar != nil
+        return CGSize(
+            width: sidebarOpen ? placement.expandedWidth : placement.compactWidth,
+            height: sidebarOpen ? max(graphHeight, SidebarPanelContent.height) : graphHeight
+        )
+    }
+
+    private func resize() {
+        guard let placement else { return }
+        let target = placement.frame(for: targetSize(in: placement))
+        guard target != targetFrame else { return }
+        targetFrame = target
+
+        let width = panel.frame.width
+        stopReveal()
+        guard panel.isVisible, width != target.width, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            setFrame(target)
+            return
+        }
+
+        let reveal = SidebarReveal(fromWidth: width, to: target)
+        self.reveal = reveal
+        revealStart = CACurrentMediaTime()
+        setFrame(reveal.frame(at: 0))
+        let link = panel.displayLink(target: self, selector: #selector(advanceReveal(_:)))
+        displayLink = link
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func advanceReveal(_ link: CADisplayLink) {
+        guard let reveal else { return }
+        let fraction = (link.targetTimestamp - revealStart) / revealDuration
+        setFrame(reveal.frame(at: fraction))
+        if fraction >= 1 { stopReveal() }
+    }
+
+    private func stopReveal() {
+        displayLink?.invalidate()
+        displayLink = nil
+        reveal = nil
+    }
+
+    private func setFrame(_ frame: CGRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let placement {
+            sidebarViewport.frame = CGRect(
+                x: placement.compactWidth, y: 0, width: max(0, frame.width - placement.compactWidth),
+                height: min(SidebarPanelContent.height, placement.maximumHeight)
+            )
+        }
+        panel.setFrame(frame, display: true, animate: false)
+        CATransaction.commit()
     }
 
     private func monitorDismissal() {
@@ -122,6 +196,7 @@ final class StatusPanelController: NSObject {
     }
 
     private func dismissPanel() {
+        stopReveal()
         panel.orderOut(nil)
         statusItem.button?.state = .off
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
@@ -135,17 +210,48 @@ private final class GitBarPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-private struct StatusPanelContent: View {
+private final class PanelCanvas: NSView {
+    override var isFlipped: Bool { true }
+}
+
+private struct GraphPanelContent: View {
     let model: BrowserModel
     let compactWidth: CGFloat
-    let sidebarWidth: CGFloat
-    let resize: (CGSize) -> Void
+    let heightChanged: (CGFloat) -> Void
+    let selectionChanged: () -> Void
 
     var body: some View {
-        PopoverView(model: model, compactWidth: compactWidth, sidebarWidth: sidebarWidth)
+        PopoverView(model: model, compactWidth: compactWidth)
             .fixedSize(horizontal: true, vertical: true)
-            .onGeometryChange(for: CGSize.self, of: \.size, action: resize)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: heightChanged)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
+            .onChange(of: model.sidebar != nil, selectionChanged)
+    }
+}
+
+private struct SidebarPanelContent: View {
+    static let height: CGFloat = 380
+    let model: BrowserModel
+    let width: CGFloat
+
+    var body: some View {
+        if width > 12, let sidebar = model.sidebar {
+            content(sidebar)
+                .frame(width: width - 12, height: Self.height - 24)
+                .padding(.vertical, 12)
+                .padding(.trailing, 12)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ sidebar: BrowserModel.Sidebar) -> some View {
+        switch sidebar {
+        case .commit(let commit):
+            CommitSidebar(
+                commit: commit, details: model.selectedDetails, error: model.detailsError, close: model.closeSidebar
+            )
+        case .workingTree:
+            WorkingTreeSidebar(model: model)
+        }
     }
 }

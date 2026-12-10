@@ -18,12 +18,23 @@ struct PullRequestSidebar: View {
         let request = Request(branch: branch, showMerged: showMerged)
         VStack(alignment: .leading, spacing: 0) {
             SidebarHeader(close: close) {
-                Text("Pull Requests").font(.system(size: 12, weight: .semibold))
-                Spacer()
-                Toggle("Show merged", isOn: $showMerged)
+                HStack(spacing: 0) {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Pull Requests").fixedSize()
+                        Text("PRs").fixedSize()
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .accessibilityLabel("Pull Requests")
+                    Spacer(minLength: 8)
+                    Toggle(isOn: $showMerged) {
+                        Text("Show merged")
+                            .font(.system(size: 11))
+                            .lineLimit(1)
+                    }
                     .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(.system(size: 11))
+                    .controlSize(.mini)
+                    .fixedSize(horizontal: true, vertical: false)
+                }
             }
             Divider().opacity(0.55)
             if let result {

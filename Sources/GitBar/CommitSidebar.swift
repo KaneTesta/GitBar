@@ -57,8 +57,8 @@ struct SidebarHeader<Title: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            title()
-            Spacer()
+            HStack(spacing: 8, content: title)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .semibold))

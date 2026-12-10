@@ -17,7 +17,7 @@ Open the repository dropdown and choose **Clone from GitHub**. Sign in with `gh 
 
 GitBar looks up the author of a selected commit when that commit is reachable from a local tracking branch for a `github.com` remote. Public repositories work without signing in. For private repositories, install the GitHub CLI and sign in using `gh auth login --hostname github.com` with an account that can read the repository.
 
-GitBar uses the CLI's existing credentials and sends the remote repository name and commit hash for the lookup. Local author email addresses, file paths, and commit messages stay out of the request. The sidebar uses initials when an avatar is unavailable.
+GitBar uses the CLI's existing credentials and sends the remote repository name and commit hash for the lookup. Local author email addresses, file paths, and commit messages stay out of the request. GitBar caches avatar images on disk for up to 24 hours, including across app restarts. The sidebar uses initials when an avatar is unavailable.
 
 ## Build locally
 

@@ -191,19 +191,21 @@ private struct AuthorIcon: View {
     let author: CommitAuthor
     let avatarURL: URL?
 
+    @State private var loadedAvatar: (url: URL, image: NSImage)?
+
     var body: some View {
         Group {
-            if let avatar = avatarURL {
-                AsyncImage(url: avatar) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        initials
-                    }
-                }
+            if let loadedAvatar, loadedAvatar.url == avatarURL {
+                Image(nsImage: loadedAvatar.image).resizable().scaledToFill()
             } else {
                 initials
             }
+        }
+        .task(id: avatarURL) {
+            guard let avatarURL, loadedAvatar?.url != avatarURL,
+                  let data = await AvatarImageCache.shared.data(for: avatarURL), !Task.isCancelled,
+                  let image = NSImage(data: data) else { return }
+            loadedAvatar = (avatarURL, image)
         }
         .frame(width: 36, height: 36)
         .clipShape(.rect(cornerRadius: 8))

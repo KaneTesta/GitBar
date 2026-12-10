@@ -9,6 +9,7 @@ struct CommitGraphView: View {
     let inspectCommit: (Commit) -> Void
     let selectedCommitID: String?
     let showBranches: () -> Void
+    let inspectWorkingTree: () -> Void
     @State private var hasMoreBelow = true
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -20,8 +21,14 @@ struct CommitGraphView: View {
     var body: some View {
         VStack(spacing: 0) {
             if showsPendingChanges {
-                PendingChangesRow(count: snapshot.changedFileCount, laneWidth: laneWidth)
-                    .frame(height: pendingRowHeight)
+                Button(action: inspectWorkingTree) {
+                    PendingChangesRow(count: snapshot.changedFileCount, laneWidth: laneWidth)
+                        .frame(height: pendingRowHeight)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Open staging and commit")
+                .accessibilityIdentifier("uncommitted-changes")
             }
             if snapshot.rows.isEmpty {
                 Text("No commits yet")
@@ -76,6 +83,7 @@ struct CommitGraphView: View {
 private struct PendingChangesRow: View {
     let count: Int
     let laneWidth: CGFloat
+    @State private var hovered = false
 
     private var fileCount: String { "\(count) \(count == 1 ? "file" : "files")" }
 
@@ -101,12 +109,12 @@ private struct PendingChangesRow: View {
         .frame(maxHeight: .infinity)
         .background {
             RoundedRectangle(cornerRadius: 10)
-                .fill(.teal.opacity(0.075))
+                    .fill(.teal.opacity(hovered ? 0.14 : 0.075))
                 .padding(3)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Uncommitted changes, \(fileCount)")
-        .accessibilityIdentifier("uncommitted-changes")
+        .onHover { hovered = $0 }
     }
 }
 

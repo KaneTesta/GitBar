@@ -9,26 +9,14 @@ struct CommitSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+            SidebarHeader(close: close) {
                 Text("Commit")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Text(commit.shortID)
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .textSelection(.enabled)
-                Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 15, height: 15)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .help("Close commit details")
-                .accessibilityLabel("Close commit details")
             }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
             Divider().opacity(0.55)
             if let details {
                 ScrollView {
@@ -58,6 +46,29 @@ struct CommitSidebar: View {
                 .allowsHitTesting(false)
         }
         .accessibilityIdentifier("commit-sidebar")
+    }
+}
+
+struct SidebarHeader<Title: View>: View {
+    let close: () -> Void
+    @ViewBuilder let title: () -> Title
+
+    var body: some View {
+        HStack(spacing: 8) {
+            title()
+            Spacer()
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 15, height: 15)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help("Close sidebar")
+            .accessibilityLabel("Close sidebar")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
     }
 }
 
@@ -211,7 +222,7 @@ private struct AuthorIcon: View {
     }
 }
 
-private extension CommitFile.Kind {
+extension CommitFile.Kind {
     var symbol: String {
         switch self {
         case .added: "plus"

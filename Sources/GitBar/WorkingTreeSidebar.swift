@@ -1,0 +1,170 @@
+import GitBarCore
+import SwiftUI
+
+struct WorkingTreeSidebar: View {
+    @Bindable var model: BrowserModel
+
+    private var files: [WorkingTreeFile] { model.snapshot?.workingTree ?? [] }
+    private var stagedCount: Int { files.count(where: \.isStaged) }
+    private var canCommit: Bool {
+        stagedCount > 0 && !model.commitTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.busy
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SidebarHeader(close: model.closeSidebar) {
+                Text("Uncommitted changes")
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+            }
+            Divider().opacity(0.55)
+            staging
+            Divider().opacity(0.55)
+            composer
+        }
+        .background(.primary.opacity(0.035), in: .rect(cornerRadius: 15))
+        .clipShape(.rect(cornerRadius: 15))
+        .overlay {
+            RoundedRectangle(cornerRadius: 15)
+                .strokeBorder(.primary.opacity(0.075), lineWidth: 0.7)
+                .allowsHitTesting(false)
+        }
+        .accessibilityIdentifier("working-tree-sidebar")
+    }
+
+    private var staging: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text("\(stagedCount) of \(files.count) staged")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Stage All", action: model.stageAll)
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(model.busy || !files.contains(where: \.canStage))
+                    .accessibilityIdentifier("stage-all")
+            }
+            if files.isEmpty {
+                Text("Working tree is clean")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(files) { file in
+                            WorkingTreeRow(file: file, busy: model.busy) { model.stage(file) }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Commit title", text: $model.commitTitle)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .padding(8)
+                .background(.primary.opacity(0.055), in: .rect(cornerRadius: 8))
+                .disabled(model.busy)
+                .accessibilityIdentifier("commit-title")
+
+            TextEditor(text: $model.commitDescription)
+                .font(.system(size: 12))
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 5)
+                .frame(height: 57)
+                .background(.primary.opacity(0.045), in: .rect(cornerRadius: 8))
+                .overlay(alignment: .topLeading) {
+                    if model.commitDescription.isEmpty {
+                        Text("Description (optional)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 9)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .disabled(model.busy)
+                .accessibilityLabel("Commit description (optional)")
+                .accessibilityIdentifier("commit-description")
+
+            if let error = model.workingTreeError {
+                ScrollView {
+                    Text(error)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(height: 34)
+                .accessibilityIdentifier("working-tree-error")
+            }
+            HStack(spacing: 7) {
+                if model.busy {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else if let notice = model.commitNotice {
+                    Label(notice, systemImage: "checkmark.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.teal)
+                }
+                Spacer(minLength: 4)
+                Button("Commit", systemImage: "checkmark", action: model.commitChanges)
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.regular)
+                    .tint(.teal)
+                    .disabled(!canCommit)
+                    .help("Commit staged files")
+                    .accessibilityIdentifier("commit-staged-files")
+            }
+        }
+        .padding(12)
+    }
+}
+
+private struct WorkingTreeRow: View {
+    let file: WorkingTreeFile
+    let busy: Bool
+    let stage: () -> Void
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: file.isConflicted ? "exclamationmark.triangle" : file.kind.symbol)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(file.isConflicted ? .orange : file.kind.tint)
+                .frame(width: 12)
+                .accessibilityHidden(true)
+            Text(file.path.replacingOccurrences(of: "\n", with: "⏎"))
+                .font(.system(size: 11))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(file.previousPath.map { "\($0) → \(file.path)" } ?? file.path)
+            Spacer(minLength: 4)
+            if file.isStaged {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.teal)
+                    .help("Staged")
+                    .accessibilityLabel("Staged")
+            }
+            if file.canStage {
+                Button("Stage", action: stage)
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                    .disabled(busy)
+                    .accessibilityLabel("Stage \(file.path)")
+            }
+        }
+        .frame(minHeight: 25)
+    }
+}

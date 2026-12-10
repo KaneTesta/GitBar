@@ -53,7 +53,7 @@ final class StatusPanelController: NSObject {
         self.placement = placement
 
         let openingSize = CGSize(
-            width: model.selectedCommit == nil ? placement.compactWidth : placement.expandedWidth,
+            width: model.sidebar == nil ? placement.compactWidth : placement.expandedWidth,
             height: targetFrame?.height ?? (model.snapshot == nil ? 228 : 384)
         )
         let initialFrame = placement.frame(for: openingSize)
@@ -112,8 +112,8 @@ final class StatusPanelController: NSObject {
         }
         keyboardEvents = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === panel, event.keyCode == 53 else { return event }
-            if model.selectedCommit != nil {
-                model.closeCommitDetails()
+            if model.sidebar != nil {
+                model.closeSidebar()
             } else {
                 dismissPanel()
             }

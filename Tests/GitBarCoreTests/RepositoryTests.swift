@@ -147,6 +147,52 @@ import Testing
     }
 }
 
+@Test func stagesLiteralFilesAndCommitsOnlyTheIndexWithTitleAndBody() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let readme = root.appending(path: "README.md")
+        let filename = ":(literal)file\nname.swift"
+        try "Staged version\n".write(to: readme, atomically: true, encoding: .utf8)
+        try git(root, "add", "--", "README.md")
+        try "Unstaged version\n".write(to: readme, atomically: true, encoding: .utf8)
+        try "New file\n".write(to: root.appending(path: filename), atomically: true, encoding: .utf8)
+        let before = try repo.snapshot()
+        let dirtyReadme = try #require(before.workingTree.first { $0.path == "README.md" })
+        #expect(dirtyReadme.isStaged && dirtyReadme.canStage)
+        let newFile = try #require(before.workingTree.first { $0.path == filename })
+        #expect(!newFile.isStaged && newFile.canStage)
+        try repo.stage(newFile)
+        #expect(try repo.snapshot().workingTree.first { $0.path == filename }?.isStaged == true)
+        try repo.commit(title: "Update docs", description: "First paragraph.\n\nSecond paragraph.")
+        #expect(try git(root, "log", "-1", "--format=%s%n%b") == "Update docs\nFirst paragraph.\n\nSecond paragraph.")
+        #expect(try git(root, "show", "HEAD:README.md") == "Staged version")
+        #expect(try git(root, "show", "HEAD:\(filename)") == "New file")
+        #expect(try String(contentsOf: readme, encoding: .utf8) == "Unstaged version\n")
+        #expect(try repo.snapshot().changedFileCount == 1)
+    }
+}
+
+@Test func stagesAChangedRenameAndThenAllRemainingChanges() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        try git(root, "mv", "--", "README.md", "renamed.txt")
+        try "Updated after staging rename\n".write(to: root.appending(path: "renamed.txt"), atomically: true, encoding: .utf8)
+        try "New note\n".write(to: root.appending(path: "new.txt"), atomically: true, encoding: .utf8)
+        let rename = try #require(repo.snapshot().workingTree.first { $0.path == "renamed.txt" })
+        #expect(rename.previousPath == "README.md")
+        #expect(rename.isStaged && rename.canStage)
+        try repo.stage(rename)
+        try repo.stageAll()
+        let staged = try repo.snapshot()
+        #expect(staged.workingTree.allSatisfy { $0.isStaged && !$0.canStage })
+        #expect(throws: GitFailure.self) { try repo.commit(title: "  ", description: "A body needs a title.") }
+        try repo.commit(title: "Collect updates", description: "")
+        #expect(try repo.snapshot().workingTree.isEmpty)
+        #expect(try git(root, "show", "HEAD:renamed.txt") == "Updated after staging rename")
+        #expect(try git(root, "show", "HEAD:new.txt") == "New note")
+    }
+}
+
 @Test func findsTerminalRepositoryPreferenceAndResolvesSubfolder() throws {
     try withRepository { root in
         let nested = root.appending(path: "nested")

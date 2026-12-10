@@ -21,7 +21,8 @@ public struct Commit: Identifiable, Sendable {
 
 public struct RepositorySnapshot: Sendable {
     public let currentBranch: String?
-    public let changedFileCount: Int
+    public let workingTree: [WorkingTreeFile]
+    public var changedFileCount: Int { workingTree.count }
     public let branches: [Branch]
     public let rows: [GraphRow]
     public let laneCount: Int
@@ -64,28 +65,39 @@ public struct Repository: Sendable {
         }
         let graph = CommitGraph(commits: commits, branches: branches, currentBranch: current)
         return RepositorySnapshot(
-            currentBranch: current, changedFileCount: try changedFileCount(),
+            currentBranch: current, workingTree: try workingTreeChanges(),
             branches: branches, rows: graph.rows, laneCount: graph.width
         )
     }
 
-    private func changedFileCount() throws -> Int {
-        let status = try Git.run(at: root, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--renames"])
-        var records = status.split(separator: "\0").makeIterator()
-        var count = 0
-        while let record = records.next() {
-            switch record.first {
-            case "1", "u", "?":
-                count += 1
-            case "2":
-                count += 1
-                // Renames and copies carry an additional NUL-delimited source path.
-                _ = records.next()
-            default:
-                break
-            }
+    private func workingTreeChanges() throws -> [WorkingTreeFile] {
+        WorkingTreeFile.parse(try Git.runData(at: root, [
+            "status", "--porcelain=v2", "-z", "--untracked-files=all", "--renames"
+        ]))
+    }
+
+    public func stage(_ file: WorkingTreeFile) throws {
+        guard file.canStage else { return }
+        _ = try Git.runData(at: root, [
+            "--literal-pathspecs", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"
+        ], input: file.stagingPathspecs)
+    }
+
+    public func stageAll() throws {
+        _ = try Git.run(at: root, ["add", "-A"])
+    }
+
+    public func commit(title: String, description: String) throws {
+        let subject = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !subject.isEmpty, subject.rangeOfCharacter(from: .newlines) == nil else {
+            throw GitFailure(message: "Enter a single-line commit title.")
         }
-        return count
+        guard !subject.utf8.contains(0), !description.utf8.contains(0) else {
+            throw GitFailure(message: "The commit message contains an invalid character.")
+        }
+        let body = description.trimmingCharacters(in: .newlines)
+        let message = body.isEmpty ? subject + "\n" : subject + "\n\n" + body + "\n"
+        _ = try Git.runData(at: root, ["commit", "--file=-"], input: Data(message.utf8))
     }
 
     public func switchBranch(to name: String) throws {
@@ -143,6 +155,12 @@ public struct RepositoryPreference: Sendable {
 
 private enum Git {
     static func run(at root: URL, _ arguments: [String], accepting: [Int32] = [0]) throws -> String {
+        try String(decoding: runData(at: root, arguments, accepting: accepting), as: UTF8.self)
+    }
+
+    static func runData(
+        at root: URL, _ arguments: [String], accepting: [Int32] = [0], input: Data? = nil
+    ) throws -> Data {
         let task = Process()
         let output = Pipe()
         // A file keeps stderr separate without blocking Git if it writes to both streams.
@@ -154,7 +172,17 @@ private enum Git {
 
         task.executableURL = URL(filePath: "/usr/bin/git")
         task.arguments = ["--no-pager", "-C", root.path] + arguments
-        task.standardInput = FileHandle.nullDevice
+        let inputURL = input.map { _ in FileManager.default.temporaryDirectory.appending(path: "gitbar-input-\(UUID())") }
+        var inputFile: FileHandle?
+        defer {
+            try? inputFile?.close()
+            if let inputURL { try? FileManager.default.removeItem(at: inputURL) }
+        }
+        if let input, let inputURL {
+            try input.write(to: inputURL)
+            inputFile = try FileHandle(forReadingFrom: inputURL)
+        }
+        task.standardInput = inputFile ?? FileHandle.nullDevice
         task.standardOutput = output
         task.standardError = errorFile
         var environment = ProcessInfo.processInfo.environment
@@ -169,10 +197,11 @@ private enum Git {
         guard accepting.contains(task.terminationStatus), task.terminationReason == .exit else {
             try errorFile.seek(toOffset: 0)
             let errorData = try errorFile.readToEnd() ?? Data()
-            let message = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = String(decoding: errorData.isEmpty ? data : errorData, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             throw GitFailure(message: message.isEmpty ? "Git exited with status \(task.terminationStatus)." : message)
         }
-        return String(decoding: data, as: UTF8.self)
+        return data
     }
 }
 

@@ -5,13 +5,26 @@ import Observation
 @Observable
 @MainActor
 final class BrowserModel {
+    enum Sidebar {
+        case commit(Commit)
+        case workingTree
+    }
+
     private(set) var repository: URL?
     private(set) var snapshot: RepositorySnapshot?
     private(set) var busy = false
     private(set) var checkingOut: String?
-    private(set) var selectedCommit: Commit?
+    private(set) var sidebar: Sidebar?
+    var selectedCommit: Commit? {
+        if case let .commit(commit) = sidebar { return commit }
+        return nil
+    }
     private(set) var selectedDetails: CommitDetails?
     private(set) var detailsError: String?
+    private(set) var workingTreeError: String?
+    private(set) var commitNotice: String?
+    var commitTitle = ""
+    var commitDescription = ""
     var error: String?
     private let preference: RepositoryPreference
     private var detailsTask: Task<Void, Never>?
@@ -52,8 +65,8 @@ final class BrowserModel {
 
     func inspectCommit(_ commit: Commit) {
         guard let repository, selectedCommit?.id != commit.id else { return }
-        closeCommitDetails()
-        selectedCommit = commit
+        closeSidebar()
+        sidebar = .commit(commit)
         detailsTask = Task { [weak self] in
             do {
                 let details = try await Task.detached(priority: .userInitiated) {
@@ -68,12 +81,65 @@ final class BrowserModel {
         }
     }
 
-    func closeCommitDetails() {
+    func inspectWorkingTree() {
+        if case .workingTree = sidebar { return }
+        guard (snapshot?.changedFileCount ?? 0) > 0 else { return }
+        closeSidebar()
+        sidebar = .workingTree
+    }
+
+    func closeSidebar() {
         detailsTask?.cancel()
         detailsTask = nil
-        selectedCommit = nil
+        sidebar = nil
         selectedDetails = nil
         detailsError = nil
+    }
+
+    func stage(_ file: WorkingTreeFile) {
+        performWorkingTreeChange { try $0.stage(file) }
+    }
+
+    func stageAll() {
+        performWorkingTreeChange { try $0.stageAll() }
+    }
+
+    func commitChanges() {
+        guard snapshot?.workingTree.contains(where: \.isStaged) == true else { return }
+        let title = commitTitle
+        let description = commitDescription
+        performWorkingTreeChange(committing: true) {
+            try $0.commit(title: title, description: description)
+        }
+    }
+
+    private func performWorkingTreeChange(committing: Bool = false, _ operation: @escaping @Sendable (Repository) throws -> Void) {
+        guard let repository, !busy else { return }
+        busy = true
+        workingTreeError = nil
+        commitNotice = nil
+        Task {
+            defer { busy = false }
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try operation(Repository.open(repository))
+                }.value
+                if committing {
+                    commitTitle = ""
+                    commitDescription = ""
+                    commitNotice = "Commit created"
+                }
+            } catch {
+                workingTreeError = error.localizedDescription
+            }
+            do {
+                snapshot = try await Task.detached(priority: .userInitiated) {
+                    try Repository.open(repository).snapshot()
+                }.value
+            } catch {
+                workingTreeError = workingTreeError ?? "Couldn’t refresh changes. \(error.localizedDescription)"
+            }
+        }
     }
 
     private func performCheckout(label: String, operation: @escaping @Sendable (Repository) throws -> Void) {
@@ -121,7 +187,13 @@ final class BrowserModel {
                     let repo = try Repository.open(folder)
                     return (repo, try repo.snapshot())
                 }.value
-                if self.repository != repo.root { closeCommitDetails() }
+                if self.repository != repo.root {
+                    closeSidebar()
+                    commitTitle = ""
+                    commitDescription = ""
+                    workingTreeError = nil
+                    commitNotice = nil
+                }
                 self.repository = repo.root
                 snapshot = result
                 if save {

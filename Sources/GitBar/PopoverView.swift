@@ -13,11 +13,8 @@ struct PopoverView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             mainColumn
-            if sidebarWidth > 12, let commit = model.selectedCommit {
-                CommitSidebar(
-                    commit: commit, details: model.selectedDetails, error: model.detailsError,
-                    close: model.closeCommitDetails
-                )
+            if sidebarWidth > 12, let sidebar = model.sidebar {
+                sidebarContent(sidebar)
                 .frame(width: sidebarWidth - 12, height: 356)
                 .padding(.vertical, 12)
                 .padding(.trailing, 12)
@@ -26,6 +23,18 @@ struct PopoverView: View {
         .onChange(of: model.repository) {
             showingBranches = false
             query = ""
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarContent(_ sidebar: BrowserModel.Sidebar) -> some View {
+        switch sidebar {
+        case .commit(let commit):
+            CommitSidebar(
+                commit: commit, details: model.selectedDetails, error: model.detailsError, close: model.closeSidebar
+            )
+        case .workingTree:
+            WorkingTreeSidebar(model: model)
         }
     }
 
@@ -46,7 +55,8 @@ struct PopoverView: View {
                         CommitGraphView(
                             snapshot: snapshot, busy: model.busy, checkout: model.checkout,
                             checkoutCommit: model.checkoutCommit, inspectCommit: model.inspectCommit,
-                            selectedCommitID: model.selectedCommit?.id, showBranches: openBranches
+                            selectedCommitID: model.selectedCommit?.id, showBranches: openBranches,
+                            inspectWorkingTree: model.inspectWorkingTree
                         )
                     }
                 }

@@ -14,6 +14,13 @@ final class GitBarApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        controller = StatusPanelController()
+        let panelController = StatusPanelController()
+        controller = panelController
+        Task { @MainActor in panelController.showPanel() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        controller?.showPanel()
+        return false
     }
 }

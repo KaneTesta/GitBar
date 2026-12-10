@@ -48,3 +48,15 @@ import Testing
     #expect(interrupted.frame(at: 0.5).width < interrupted.frame(at: 0).width)
     #expect(interrupted.frame(at: 1) == compact)
 }
+
+@Test func openingFromTheLauncherFallsBackWhenTheMenuBarItemIsOffscreen() {
+    let screen = CGRect(x: 0, y: 48, width: 1440, height: 840)
+    let hiddenItem = CGRect(x: 0, y: 48, width: 24, height: 24)
+    let placement = PanelPlacement(statusItem: hiddenItem, visibleFrame: screen)
+    let panel = placement.frame(for: CGSize(width: placement.compactWidth, height: 380))
+
+    #expect(panel.height == 380)
+    #expect(panel.midX == screen.midX)
+    #expect(panel.maxY == screen.maxY - 10)
+    #expect(screen.contains(panel))
+}

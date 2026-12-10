@@ -10,16 +10,21 @@ struct PanelPlacement {
     let top: CGFloat
     let maximumHeight: CGFloat
 
-    init(statusItem: CGRect, visibleFrame: CGRect) {
+    init(statusItem: CGRect?, visibleFrame: CGRect) {
         let margin: CGFloat = 10
         let availableWidth = max(1, visibleFrame.width - 2 * margin)
         expandedWidth = min(Self.defaultCompactWidth + Self.defaultSidebarWidth, availableWidth)
         compactWidth = min(Self.defaultCompactWidth, expandedWidth, max(320, expandedWidth - 210))
 
         // Reserve room at open time so showing the sidebar does not move the graph.
-        let desiredLeft = statusItem.midX - compactWidth / 2
+        let anchor = statusItem.flatMap { frame -> CGRect? in
+            let nearMenuBar = abs(frame.minY - visibleFrame.maxY) <= 48
+            let onDisplay = (visibleFrame.minX...visibleFrame.maxX).contains(frame.midX)
+            return nearMenuBar && onDisplay && !frame.isEmpty ? frame : nil
+        }
+        let desiredLeft = (anchor?.midX ?? visibleFrame.midX) - compactWidth / 2
         left = min(max(desiredLeft, visibleFrame.minX + margin), visibleFrame.maxX - margin - expandedWidth)
-        top = min(statusItem.minY - 5, visibleFrame.maxY - margin)
+        top = min((anchor?.minY ?? visibleFrame.maxY) - 5, visibleFrame.maxY - margin)
         maximumHeight = max(1, top - visibleFrame.minY - margin)
     }
 

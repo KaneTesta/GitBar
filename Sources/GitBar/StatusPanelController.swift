@@ -67,12 +67,21 @@ final class StatusPanelController: NSObject {
         }
     }
 
-    private func showPanel() {
-        guard let button = statusItem.button, let window = button.window,
-              let screen = window.screen ?? NSScreen.main else { return }
+    func showPanel() {
+        if panel.isVisible {
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
 
-        let buttonFrame = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let placement = PanelPlacement(statusItem: buttonFrame, visibleFrame: screen.visibleFrame)
+        let placement: PanelPlacement
+        if let button = statusItem.button, let window = button.window, let screen = window.screen {
+            let buttonFrame = window.convertToScreen(button.convert(button.bounds, to: nil))
+            placement = PanelPlacement(statusItem: buttonFrame, visibleFrame: screen.visibleFrame)
+        } else if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main {
+            placement = PanelPlacement(statusItem: nil, visibleFrame: screen.visibleFrame)
+        } else {
+            return
+        }
         self.placement = placement
 
         let initialFrame = placement.frame(for: targetSize(in: placement))

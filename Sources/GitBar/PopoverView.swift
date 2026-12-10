@@ -122,6 +122,8 @@ struct PopoverView: View {
                             }
                         }
                         Divider()
+                        Button("Pull Requests", systemImage: "arrow.triangle.branch", action: model.inspectPullRequests)
+                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Divider()

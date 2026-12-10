@@ -297,6 +297,22 @@ public struct Repository: Sendable {
         _ = try Git.run(at: root, ["switch", "--detach", "--", id])
     }
 
+    public func pullRequests(for branch: String?) throws -> PullRequestList {
+        let names = try remoteNames()
+        let ordered = names.filter { $0 == "origin" } + names.filter { $0 != "origin" }
+        for remote in ordered {
+            if let repository = try githubRepository(on: remote) {
+                return try PullRequestList.load(repository: repository, branch: branch)
+            }
+        }
+        throw GitFailure(message: "This repository has no GitHub remote.")
+    }
+
+    private func githubRepository(on remote: String) throws -> GitHubRepository? {
+        let url = try Git.run(at: root, ["remote", "get-url", "--", remote]).removeTrailingNewline
+        return GitHubRepository(remoteURL: url)
+    }
+
     public func githubCommit(_ id: String) throws -> GitHubCommit? {
         try Self.validateCommitID(id)
         let refs = try Git.run(at: root, [
@@ -316,8 +332,7 @@ public struct Repository: Sendable {
             return $0 < $1
         }
         for remote in ordered {
-            let url = try Git.run(at: root, ["remote", "get-url", "--", remote]).removeTrailingNewline
-            if let repository = GitHubRepository(remoteURL: url) {
+            if let repository = try githubRepository(on: remote) {
                 return GitHubCommit(repository: repository, sha: id)
             }
         }

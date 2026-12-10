@@ -9,6 +9,7 @@ final class BrowserModel {
         case commit(Commit)
         case workingTree
         case stashes
+        case pullRequests
     }
 
     private(set) var repository: URL?
@@ -239,6 +240,12 @@ final class BrowserModel {
     func stashChanges() {
         guard (snapshot?.changedFileCount ?? 0) > 0 else { return }
         performWorkingTreeChange(notice: "Changes stashed") { try $0.stashChanges() }
+    }
+
+    func inspectPullRequests() {
+        guard repository != nil, !busy else { return }
+        closeSidebar()
+        sidebar = .pullRequests
     }
 
     func inspectStashes() {

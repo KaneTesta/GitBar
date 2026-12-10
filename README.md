@@ -2,7 +2,7 @@
 
 GitBar is a native macOS 26 menu bar app for browsing a Git commit graph and switching local branches. The graph scrolls within a 280-point viewport and fades at the bottom when more history is available.
 
-Click the branch icon in the menu bar to open GitBar. Use the folder button to choose a Git repository. Click a branch in the graph to check it out, or use **Branches** to find any local branch. Double-click a commit or its graph dot to check out that revision in detached HEAD. Click a branch label to return to a branch. Git protects conflicting uncommitted edits and reports why it refused a checkout.
+Click the branch icon in the menu bar to open GitBar. Use the folder button to choose a Git repository. Click a branch in the graph to check it out, or use **Branches** to find any local branch. Click a commit to expand its author, message, and changed files in the right sidebar. Use its close button to collapse the view. Double-click a commit or its graph dot to check out that revision in detached HEAD. Click a branch label to return to a branch. Git protects conflicting uncommitted edits and reports why it refused a checkout.
 
 When the working tree has changes, a dotted marker above the graph shows how many files are changed.
 

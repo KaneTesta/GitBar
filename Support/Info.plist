@@ -17,14 +17,14 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.3</string>
+	<string>1.4</string>
 	<key>CFBundleVersion</key>
-	<string>4</string>
+	<string>5</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>GitBar accesses your selected Git repository to show its history and switch branches.</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>GitBar accesses your selected Git repository to show its history and switch branches.</string>
 </dict>
 </plist>

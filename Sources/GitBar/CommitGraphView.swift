@@ -6,6 +6,8 @@ struct CommitGraphView: View {
     let busy: Bool
     let checkout: (String) -> Void
     let checkoutCommit: (Commit) -> Void
+    let inspectCommit: (Commit) -> Void
+    let selectedCommitID: String?
     let showBranches: () -> Void
     @State private var hasMoreBelow = true
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -43,7 +45,8 @@ struct CommitGraphView: View {
                     CommitRow(
                         row: row, laneCount: snapshot.laneCount, laneWidth: laneWidth,
                         currentBranch: snapshot.currentBranch, busy: busy, checkout: checkout,
-                        checkoutCommit: checkoutCommit, showBranches: showBranches
+                        checkoutCommit: checkoutCommit, inspectCommit: inspectCommit,
+                        selected: selectedCommitID == row.id, showBranches: showBranches
                     )
                 }
             }
@@ -115,6 +118,8 @@ private struct CommitRow: View {
     let busy: Bool
     let checkout: (String) -> Void
     let checkoutCommit: (Commit) -> Void
+    let inspectCommit: (Commit) -> Void
+    let selected: Bool
     let showBranches: () -> Void
     @State private var hovered = false
 
@@ -126,7 +131,7 @@ private struct CommitRow: View {
             LaneDrawing(row: row, laneCount: laneCount, current: isCurrent)
                 .frame(width: laneWidth, height: height)
                 .contentShape(.rect)
-                .onTapGesture(count: 2, perform: switchToCommit)
+                .gesture(commitClicks)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 if !row.branches.isEmpty {
@@ -158,27 +163,40 @@ private struct CommitRow: View {
                 }
                 .padding(.vertical, row.branches.isEmpty ? 9 : 2)
                 .contentShape(.rect)
-                .onTapGesture(count: 2, perform: switchToCommit)
-                .help("\(row.commit.subject) · \(row.commit.relativeDate)\nDouble-click to check out this revision (detached HEAD).")
+                .gesture(commitClicks)
+                .help("\(row.commit.subject) · \(row.commit.relativeDate)\nClick for details. Double-click to check out this revision.")
                 .contextMenu {
+                    Button("Show Commit Details") { inspectCommit(row.commit) }
                     Button("Check Out Commit (Detached HEAD)", action: switchToCommit)
                         .disabled(busy)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityAction(named: Text("Show commit details")) { inspectCommit(row.commit) }
                 .accessibilityAction(named: Text("Check out commit in detached HEAD"), switchToCommit)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
             .padding(.trailing, 10)
         }
         .frame(height: height)
         .background {
-            if isCurrent || hovered {
+            if selected || isCurrent || hovered {
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(isCurrent ? Color.teal.opacity(0.095) : Color.primary.opacity(0.04))
+                    .fill(selected ? Color.accentColor.opacity(0.15)
+                          : isCurrent ? Color.teal.opacity(0.095) : Color.primary.opacity(0.04))
                     .padding(.horizontal, 3)
                     .padding(.vertical, 1)
             }
         }
         .onHover { hovered = $0 }
+    }
+
+    private var commitClicks: some Gesture {
+        TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { click in
+            switch click {
+            case .first: switchToCommit()
+            case .second: inspectCommit(row.commit)
+            }
+        }
     }
 
     private func switchToCommit() {

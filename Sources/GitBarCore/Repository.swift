@@ -97,11 +97,26 @@ public struct Repository: Sendable {
     }
 
     public func checkoutCommit(_ id: String) throws {
+        try Self.validateCommitID(id)
+        _ = try Git.run(at: root, ["switch", "--detach", "--", id])
+    }
+
+    public func commitDetails(_ id: String) throws -> CommitDetails {
+        try Self.validateCommitID(id)
+        let output = try Git.run(at: root, [
+            "show", "--format=format:%s%x00%b%x00%an%x00%ae%x00%aI%x00%P%x00",
+            "--name-status", "-z", "--root", "--diff-merges=first-parent", "--find-renames",
+            "--no-relative", "--no-color", "--no-notes", "--no-show-signature", "--no-ext-diff",
+            "--no-textconv", id, "--"
+        ])
+        return try CommitDetails(output: output)
+    }
+
+    private static func validateCommitID(_ id: String) throws {
         guard [40, 64].contains(id.utf8.count),
               id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
             throw GitFailure(message: "Choose a commit from the graph.")
         }
-        _ = try Git.run(at: root, ["switch", "--detach", "--", id])
     }
 }
 

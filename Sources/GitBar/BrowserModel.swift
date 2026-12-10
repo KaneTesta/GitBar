@@ -9,8 +9,12 @@ final class BrowserModel {
     private(set) var snapshot: RepositorySnapshot?
     private(set) var busy = false
     private(set) var checkingOut: String?
+    private(set) var selectedCommit: Commit?
+    private(set) var selectedDetails: CommitDetails?
+    private(set) var detailsError: String?
     var error: String?
     private let preference: RepositoryPreference
+    private var detailsTask: Task<Void, Never>?
 
     init(preference: RepositoryPreference = RepositoryPreference()) {
         self.preference = preference
@@ -44,6 +48,32 @@ final class BrowserModel {
 
     func checkoutCommit(_ commit: Commit) {
         performCheckout(label: commit.shortID) { try $0.checkoutCommit(commit.id) }
+    }
+
+    func inspectCommit(_ commit: Commit) {
+        guard let repository, selectedCommit?.id != commit.id else { return }
+        closeCommitDetails()
+        selectedCommit = commit
+        detailsTask = Task { [weak self] in
+            do {
+                let details = try await Task.detached(priority: .userInitiated) {
+                    try Repository.open(repository).commitDetails(commit.id)
+                }.value
+                guard !Task.isCancelled else { return }
+                self?.selectedDetails = details
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.detailsError = error.localizedDescription
+            }
+        }
+    }
+
+    func closeCommitDetails() {
+        detailsTask?.cancel()
+        detailsTask = nil
+        selectedCommit = nil
+        selectedDetails = nil
+        detailsError = nil
     }
 
     private func performCheckout(label: String, operation: @escaping @Sendable (Repository) throws -> Void) {
@@ -91,6 +121,7 @@ final class BrowserModel {
                     let repo = try Repository.open(folder)
                     return (repo, try repo.snapshot())
                 }.value
+                if self.repository != repo.root { closeCommitDetails() }
                 self.repository = repo.root
                 snapshot = result
                 if save {

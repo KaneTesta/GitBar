@@ -24,6 +24,52 @@ import Testing
     }
 }
 
+@Test func commitDetailsReadMessageAuthorAndChangedFilesWithoutMovingHead() throws {
+    try withRepository { root in
+        try commit(root, file: "old name.txt", contents: "same contents\n", message: "Add old file")
+        let parent = try git(root, "rev-parse", "HEAD")
+        try git(root, "mv", "--", "old name.txt", "new\nname.txt")
+        try "Changed readme\n".write(to: root.appending(path: "README.md"), atomically: true, encoding: .utf8)
+        try git(root, "add", "--", "README.md")
+        try git(root, "-c", "user.name=Casey Developer", "-c", "user.email=12345+casey@users.noreply.github.com",
+                "commit", "-m", "Rename the file", "-m", "Explain the rename.\nKeep this second line.")
+        let revision = try git(root, "rev-parse", "HEAD")
+        try commit(root, file: "active.txt", contents: "Newer commit\n", message: "Stay on this revision")
+        let active = try git(root, "rev-parse", "HEAD")
+        let details = try Repository.open(root).commitDetails(revision)
+        #expect(details.subject == "Rename the file")
+        #expect(details.body == "Explain the rename.\nKeep this second line.")
+        #expect(details.author.name == "Casey Developer")
+        #expect(details.author.initials == "CD")
+        #expect(details.author.githubAvatarURL?.absoluteString == "https://avatars.githubusercontent.com/u/12345?s=80")
+        #expect(details.authoredAt != nil)
+        #expect(details.parents == [parent])
+        #expect(details.changedFiles.map(\.kind) == [.modified, .renamed])
+        #expect(details.changedFiles.last?.path == "new\nname.txt")
+        #expect(details.changedFiles.last?.previousPath == "old name.txt")
+        #expect(try git(root, "rev-parse", "HEAD") == active)
+    }
+}
+
+@Test func rootAndMergeCommitDetailsUseFirstParentAndLocalAuthorFallback() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let initial = try repo.commitDetails(git(root, "rev-parse", "HEAD"))
+        #expect(initial.parents.isEmpty)
+        #expect(initial.body.isEmpty)
+        #expect(initial.author.githubAvatarURL == nil)
+        #expect(initial.changedFiles.map(\.kind) == [.added])
+        try git(root, "switch", "-c", "side")
+        try commit(root, file: "side.txt", contents: "Side\n", message: "Add side")
+        try git(root, "switch", "main")
+        try commit(root, file: "main.txt", contents: "Main\n", message: "Add main")
+        try git(root, "merge", "--no-ff", "side", "-m", "Merge side")
+        let merge = try repo.commitDetails(git(root, "rev-parse", "HEAD"))
+        #expect(merge.parents.count == 2)
+        #expect(merge.changedFiles.map(\.path) == ["side.txt"])
+    }
+}
+
 @Test func switchingProtectsConflictingEditsAndPreservesNonconflictingEdits() throws {
     try withRepository { root in
         try git(root, "switch", "-c", "feature/safe")

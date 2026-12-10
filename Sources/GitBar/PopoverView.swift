@@ -9,6 +9,25 @@ struct PopoverView: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            mainColumn
+            if let commit = model.selectedCommit {
+                CommitSidebar(
+                    commit: commit, details: model.selectedDetails, error: model.detailsError,
+                    close: model.closeCommitDetails
+                )
+                .frame(width: 318, height: 356)
+                .padding(.vertical, 12)
+                .padding(.trailing, 12)
+            }
+        }
+        .onChange(of: model.repository) {
+            showingBranches = false
+            query = ""
+        }
+    }
+
+    private var mainColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if let error = model.error {
@@ -24,7 +43,8 @@ struct PopoverView: View {
                     } else {
                         CommitGraphView(
                             snapshot: snapshot, busy: model.busy, checkout: model.checkout,
-                            checkoutCommit: model.checkoutCommit, showBranches: openBranches
+                            checkoutCommit: model.checkoutCommit, inspectCommit: model.inspectCommit,
+                            selectedCommitID: model.selectedCommit?.id, showBranches: openBranches
                         )
                     }
                 }
@@ -38,10 +58,6 @@ struct PopoverView: View {
         }
         .padding(12)
         .frame(width: 426)
-        .onChange(of: model.repository) {
-            showingBranches = false
-            query = ""
-        }
     }
 
     private var header: some View {

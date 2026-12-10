@@ -104,6 +104,23 @@ final class BrowserModel {
         performCheckout(label: commit.shortID) { try $0.checkoutCommit(commit.id) }
     }
 
+    func promptForBranch(at commit: Commit) {
+        guard !busy, repository != nil else { return }
+        let dialog = NSAlert()
+        dialog.messageText = "New branch at \(commit.shortID)"
+        dialog.informativeText = "Create and switch to a branch at this commit."
+        dialog.addButton(withTitle: "Create Branch")
+        dialog.addButton(withTitle: "Cancel")
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 270, height: 24))
+        input.placeholderString = "Branch name"
+        dialog.accessoryView = input
+        dialog.window.initialFirstResponder = input
+        NSApp.activate()
+        guard dialog.runModal() == .alertFirstButtonReturn else { return }
+        let name = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        performCheckout(label: name) { try $0.createBranch(name, at: commit.id) }
+    }
+
     func inspectCommit(_ commit: Commit) {
         guard let repository, selectedCommit?.id != commit.id else { return }
         closeSidebar()

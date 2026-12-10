@@ -451,3 +451,18 @@ private struct TestGitError: Error { let text: String }
         #expect(try repo.snapshot().upstream?.behind == 1)
     }
 }
+
+@Test func createsAndChecksOutBranchAtTheSelectedCommitWithoutMovingTheOriginal() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let base = try git(root, "rev-parse", "HEAD")
+        try commit(root, file: "later.txt", contents: "Later", message: "Later")
+        let tip = try git(root, "rev-parse", "HEAD")
+        try repo.createBranch("feature/preview", at: base)
+        #expect(try repo.snapshot().currentBranch == "feature/preview")
+        #expect(try git(root, "rev-parse", "HEAD") == base)
+        #expect(try git(root, "rev-parse", "main") == tip)
+        #expect(throws: GitFailure.self) { try repo.createBranch("main", at: base) }
+        #expect(try git(root, "rev-parse", "main") == tip)
+    }
+}

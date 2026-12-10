@@ -7,6 +7,7 @@ struct CommitGraphView: View {
     let checkout: (String) -> Void
     let checkoutCommit: (Commit) -> Void
     let inspectCommit: (Commit) -> Void
+    let newBranch: (Commit) -> Void
     let selectedCommitID: String?
     let showBranches: () -> Void
     let inspectWorkingTree: () -> Void
@@ -52,7 +53,7 @@ struct CommitGraphView: View {
                     CommitRow(
                         row: row, laneCount: snapshot.laneCount, laneWidth: laneWidth,
                         currentBranch: snapshot.currentBranch, busy: busy, checkout: checkout,
-                        checkoutCommit: checkoutCommit, inspectCommit: inspectCommit,
+                        checkoutCommit: checkoutCommit, inspectCommit: inspectCommit, newBranch: newBranch,
                         selected: selectedCommitID == row.id, showBranches: showBranches
                     )
                 }
@@ -127,6 +128,7 @@ private struct CommitRow: View {
     let checkout: (String) -> Void
     let checkoutCommit: (Commit) -> Void
     let inspectCommit: (Commit) -> Void
+    let newBranch: (Commit) -> Void
     let selected: Bool
     let showBranches: () -> Void
     @State private var hovered = false
@@ -175,6 +177,8 @@ private struct CommitRow: View {
                 .help("\(row.commit.subject) · \(row.commit.relativeDate)\nClick for details. Double-click to check out this revision.")
                 .contextMenu {
                     Button("Show Commit Details") { inspectCommit(row.commit) }
+                    Button("New Branch Here…") { newBranch(row.commit) }
+                        .disabled(busy)
                     Button("Check Out Commit (Detached HEAD)", action: switchToCommit)
                         .disabled(busy)
                 }

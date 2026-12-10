@@ -283,6 +283,15 @@ public struct Repository: Sendable {
         _ = try Git.run(at: root, ["switch", "--no-guess", "--", name])
     }
 
+    public func createBranch(_ name: String, at id: String) throws {
+        try Self.validateCommitID(id)
+        guard !name.isEmpty, !name.hasPrefix("-"), !name.utf8.contains(0),
+              try Git.run(at: root, ["check-ref-format", "--branch", name]).removeTrailingNewline == name else {
+            throw GitFailure(message: "Enter a valid Git branch name.")
+        }
+        _ = try Git.run(at: root, ["switch", "--no-track", "--create", name, "--", id])
+    }
+
     public func checkoutCommit(_ id: String) throws {
         try Self.validateCommitID(id)
         _ = try Git.run(at: root, ["switch", "--detach", "--", id])

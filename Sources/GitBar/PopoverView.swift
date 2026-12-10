@@ -43,6 +43,7 @@ struct PopoverView: View {
                         CommitGraphView(
                             snapshot: snapshot, busy: model.busy, checkout: model.checkout,
                             checkoutCommit: model.checkoutCommit, inspectCommit: model.inspectCommit,
+                            newBranch: model.promptForBranch,
                             selectedCommitID: model.selectedCommit?.id, showBranches: openBranches,
                             inspectWorkingTree: model.inspectWorkingTree
                         )

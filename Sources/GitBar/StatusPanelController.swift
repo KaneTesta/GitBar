@@ -36,7 +36,7 @@ final class StatusPanelController: NSObject {
 
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.level = .floating
@@ -44,8 +44,13 @@ final class StatusPanelController: NSObject {
         panel.setAccessibilityLabel("GitBar")
 
         let glass = NSGlassEffectView(frame: CGRect(origin: .zero, size: panel.frame.size))
-        glass.cornerRadius = 20
+        let cornerRadius: CGFloat = 20
+        glass.cornerRadius = cornerRadius
         glass.style = .regular
+        glass.wantsLayer = true
+        glass.layer?.cornerRadius = cornerRadius
+        glass.layer?.cornerCurve = .continuous
+        glass.layer?.masksToBounds = true
         canvas.frame = glass.bounds
         canvas.autoresizingMask = [.width, .height]
         canvas.clipsToBounds = true

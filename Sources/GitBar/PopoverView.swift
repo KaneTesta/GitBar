@@ -56,12 +56,6 @@ struct PopoverView: View {
 
     private var header: some View {
         HStack(spacing: 11) {
-            Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.teal)
-                .frame(width: 38, height: 38)
-                .glassEffect(.regular.tint(.teal.opacity(0.1)), in: .rect(cornerRadius: 13))
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 repositoryMenu
                 if let snapshot = model.snapshot {

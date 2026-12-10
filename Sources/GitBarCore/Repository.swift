@@ -19,6 +19,13 @@ public struct Commit: Identifiable, Sendable {
     public let relativeDate: String
 }
 
+public struct GitStash: Identifiable, Sendable {
+    let objectID: String
+    public let reference: String
+    public let message: String
+    public var id: String { reference }
+}
+
 public struct RepositorySnapshot: Sendable {
     public let currentBranch: String?
     public let workingTree: [WorkingTreeFile]
@@ -77,14 +84,53 @@ public struct Repository: Sendable {
     }
 
     public func stage(_ file: WorkingTreeFile) throws {
-        guard file.canStage else { return }
+        try stage([file])
+    }
+
+    public func stage(_ files: [WorkingTreeFile]) throws {
+        let pathspecs = files.filter(\.canStage).reduce(into: Data()) { $0.append($1.stagingPathspecs) }
+        guard !pathspecs.isEmpty else { return }
         _ = try Git.runData(at: root, [
             "--literal-pathspecs", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"
-        ], input: file.stagingPathspecs)
+        ], input: pathspecs)
+    }
+
+    public func unstage(_ files: [WorkingTreeFile]) throws {
+        let pathspecs = files.filter(\.isStaged).reduce(into: Data()) { $0.append($1.unstagingPathspecs) }
+        guard !pathspecs.isEmpty else { return }
+        let head = try Git.run(at: root, ["rev-parse", "--quiet", "--verify", "HEAD"], accepting: [0, 1])
+        let command = head.isEmpty
+            ? ["rm", "--cached", "--force", "--ignore-unmatch"]
+            : ["restore", "--staged"]
+        _ = try Git.runData(at: root, ["--literal-pathspecs"] + command + [
+            "--pathspec-from-file=-", "--pathspec-file-nul"
+        ], input: pathspecs)
     }
 
     public func stageAll() throws {
         _ = try Git.run(at: root, ["add", "-A"])
+    }
+
+    public func stashChanges() throws {
+        let message = try Git.run(at: root, ["stash", "push", "--include-untracked"])
+        if message.hasPrefix("No local changes to save") {
+            throw GitFailure(message: "No changes to stash.")
+        }
+    }
+
+    public func stashes() throws -> [GitStash] {
+        let output = try Git.run(at: root, ["stash", "list", "-z", "--format=%H%x00%gd%x00%gs"])
+        var fields = output.split(separator: "\0", omittingEmptySubsequences: false).makeIterator()
+        var entries: [GitStash] = []
+        while let object = fields.next(), let reference = fields.next(), let message = fields.next() {
+            entries.append(GitStash(objectID: String(object), reference: String(reference), message: String(message)))
+        }
+        return entries
+    }
+
+    public func applyStash(_ stash: GitStash) throws {
+        try Self.validateCommitID(stash.objectID)
+        _ = try Git.run(at: root, ["stash", "apply", "--index", stash.objectID])
     }
 
     public func commit(title: String, description: String) throws {

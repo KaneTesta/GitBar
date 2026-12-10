@@ -27,9 +27,17 @@ public struct WorkingTreeFile: Identifiable, Sendable {
     }
 
     var stagingPathspecs: Data {
+        pathspecs(includingSource: worktreeCode == UInt8(ascii: "R"))
+    }
+
+    var unstagingPathspecs: Data {
+        pathspecs(includingSource: indexCode == UInt8(ascii: "R"))
+    }
+
+    private func pathspecs(includingSource: Bool) -> Data {
         var paths = pathData
         paths.append(0)
-        if worktreeCode == UInt8(ascii: "R"), let previousPathData {
+        if includingSource, let previousPathData {
             paths.append(previousPathData)
             paths.append(0)
         }

@@ -241,3 +241,61 @@ private func git(_ root: URL, _ arguments: String...) throws -> String {
 }
 
 private struct TestGitError: Error { let text: String }
+
+@Test func batchUnstageKeepsWorkingFilesIncludingRenamesAndOddPaths() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        try git(root, "mv", "--", "README.md", "new name.txt")
+        let unusual = " :(literal)é.txt"
+        try "New file\n".write(to: root.appending(path: unusual), atomically: true, encoding: .utf8)
+        let extra = try #require(repo.snapshot().workingTree.first { $0.path == unusual })
+        try repo.stage([extra])
+        let staged = try repo.snapshot().workingTree
+        #expect(staged.count(where: \.isStaged) == 2)
+        try repo.unstage(staged)
+        #expect(try git(root, "diff", "--cached", "--name-only").isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "README.md").path))
+        #expect(try String(contentsOf: root.appending(path: "new name.txt"), encoding: .utf8) == "Base\n")
+        #expect(try String(contentsOf: root.appending(path: unusual), encoding: .utf8) == "New file\n")
+    }
+}
+
+@Test func unstageWorksInARepositoryWithoutCommits() throws {
+    try withRepository { root in
+        let unborn = root.appending(path: "unborn-stage")
+        try FileManager.default.createDirectory(at: unborn, withIntermediateDirectories: true)
+        try git(unborn, "init", "-b", "first")
+        let repo = try Repository.open(unborn)
+        let file = unborn.appending(path: "new.txt")
+        try "Index contents\n".write(to: file, atomically: true, encoding: .utf8)
+        try repo.stageAll()
+        try "Edited separately\n".write(to: file, atomically: true, encoding: .utf8)
+        let staged = try #require(repo.snapshot().workingTree.first)
+        try repo.unstage([staged])
+        let untracked = try #require(repo.snapshot().workingTree.first)
+        #expect(!untracked.isStaged && untracked.canStage)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Edited separately\n")
+    }
+}
+
+@Test func stashRestoresIndexAndUntrackedFilesWithoutDroppingTheEntry() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let tracked = root.appending(path: "README.md")
+        let untracked = root.appending(path: "local.txt")
+        try "Staged contents\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try repo.stageAll()
+        try "Working copy contents\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try "Local note\n".write(to: untracked, atomically: true, encoding: .utf8)
+        try repo.stashChanges()
+        #expect(try repo.snapshot().workingTree.isEmpty)
+        let saved = try #require(repo.stashes().first)
+        #expect(saved.reference == "stash@{0}")
+        #expect(!saved.message.isEmpty)
+        try repo.applyStash(saved)
+        #expect(try git(root, "show", ":README.md") == "Staged contents")
+        #expect(try String(contentsOf: tracked, encoding: .utf8) == "Working copy contents\n")
+        #expect(try String(contentsOf: untracked, encoding: .utf8) == "Local note\n")
+        #expect(try repo.stashes().map(\.id) == [saved.id])
+    }
+}

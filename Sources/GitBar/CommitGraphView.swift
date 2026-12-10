@@ -1,6 +1,8 @@
 import GitBarCore
 import SwiftUI
 
+private let graphRowLeadingInset: CGFloat = 6
+
 struct CommitGraphView: View {
     let snapshot: RepositorySnapshot
     let busy: Bool
@@ -107,6 +109,7 @@ private struct PendingChangesRow: View {
                 .background(.teal.opacity(0.13), in: Capsule())
                 .padding(.trailing, 10)
         }
+        .padding(.leading, graphRowLeadingInset)
         .frame(maxHeight: .infinity)
         .background {
             RoundedRectangle(cornerRadius: 10)
@@ -189,6 +192,7 @@ private struct CommitRow: View {
             }
             .padding(.trailing, 10)
         }
+        .padding(.leading, graphRowLeadingInset)
         .frame(height: height)
         .background {
             if selected || isCurrent || hovered {

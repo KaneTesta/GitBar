@@ -1,0 +1,151 @@
+import Foundation
+import Testing
+@testable import GitBarCore
+
+@Test func mergeGraphAndBranchNamesComeFromGit() throws {
+    try withRepository { root in
+        let base = try git(root, "rev-parse", "HEAD")
+        try git(root, "switch", "-c", "feature/waves")
+        try commit(root, file: "feature.txt", contents: "Feature\n", message: "Build wave schedule")
+        let feature = try git(root, "rev-parse", "HEAD")
+        try git(root, "switch", "main")
+        try commit(root, file: "main.txt", contents: "Main\n", message: "Update opening hours")
+        try git(root, "merge", "--no-ff", "feature/waves", "-m", "Merge wave schedule")
+        try git(root, "branch", "ops/waves")
+        let snapshot = try Repository.open(root).snapshot()
+        #expect(snapshot.currentBranch == "main")
+        #expect(snapshot.rows.first?.commit.subject == "Merge wave schedule")
+        #expect(snapshot.rows.first?.commit.parents.count == 2)
+        #expect(snapshot.rows.first?.outgoing.count == 2)
+        #expect(snapshot.rows.first?.outgoing.contains { $0.from != $0.to } == true)
+        #expect(snapshot.rows.first?.branches.map(\.name) == ["main", "ops/waves"])
+        #expect(snapshot.rows.first { $0.id == feature }?.branches.map(\.name) == ["feature/waves"])
+        #expect(snapshot.rows.first { $0.id == base }?.commit.parents.isEmpty == true)
+    }
+}
+
+@Test func switchingProtectsConflictingEditsAndPreservesNonconflictingEdits() throws {
+    try withRepository { root in
+        try git(root, "switch", "-c", "feature/safe")
+        try commit(root, file: "README.md", contents: "Branch content\n", message: "Update readme")
+        try git(root, "switch", "main")
+        let file = root.appending(path: "README.md")
+        let repo = try Repository.open(root)
+        try "Local work\n".write(to: file, atomically: true, encoding: .utf8)
+        #expect(throws: GitFailure.self) { try repo.switchBranch(to: "feature/safe") }
+        #expect(try repo.snapshot().currentBranch == "main")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Local work\n")
+        try "Base\n".write(to: file, atomically: true, encoding: .utf8)
+        let untracked = root.appending(path: "notes.txt")
+        try "Keep this\n".write(to: untracked, atomically: true, encoding: .utf8)
+        try repo.switchBranch(to: "feature/safe")
+        #expect(try repo.snapshot().currentBranch == "feature/safe")
+        #expect(try String(contentsOf: untracked, encoding: .utf8) == "Keep this\n")
+    }
+}
+
+@Test func commitCheckoutDetachesHeadAtTheExactRevision() throws {
+    try withRepository { root in
+        let original = try git(root, "rev-parse", "HEAD")
+        try commit(root, file: "README.md", contents: "Updated\n", message: "Update readme")
+        let mainTip = try git(root, "rev-parse", "HEAD")
+        let repo = try Repository.open(root)
+        let file = root.appending(path: "README.md")
+        try "Conflicting edits\n".write(to: file, atomically: true, encoding: .utf8)
+        #expect(throws: GitFailure.self) { try repo.checkoutCommit(original) }
+        #expect(try repo.snapshot().currentBranch == "main")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Conflicting edits\n")
+        try "Updated\n".write(to: file, atomically: true, encoding: .utf8)
+        try repo.checkoutCommit(original)
+        #expect(try git(root, "rev-parse", "HEAD") == original)
+        #expect(try repo.snapshot().currentBranch == nil)
+        #expect(try git(root, "rev-parse", "refs/heads/main") == mainTip)
+        #expect(throws: GitFailure.self) { try repo.checkoutCommit("main") }
+    }
+}
+
+@Test func detachedHeadAndUnbornReposStayUsable() throws {
+    try withRepository { root in
+        try git(root, "switch", "--detach")
+        let snapshot = try Repository.open(root).snapshot()
+        #expect(snapshot.currentBranch == nil)
+        #expect(snapshot.rows.count == 1)
+        let empty = root.appending(path: "unborn")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try git(empty, "init", "-b", "first")
+        try "First file\n".write(to: empty.appending(path: "first.txt"), atomically: true, encoding: .utf8)
+        let unborn = try Repository.open(empty).snapshot()
+        #expect(unborn.currentBranch == "first")
+        #expect(unborn.rows.isEmpty)
+        #expect(unborn.changedFileCount == 1)
+    }
+}
+
+@Test func workingTreeCountIncludesIndexWorktreeAndUntrackedFilesOnce() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        #expect(try repo.snapshot().changedFileCount == 0)
+        try commit(root, file: "old name", contents: "Rename me\n", message: "Add rename fixture")
+        try commit(root, file: ".gitignore", contents: "ignored.txt\n", message: "Ignore local file")
+        let readme = root.appending(path: "README.md")
+        try "Staged change\n".write(to: readme, atomically: true, encoding: .utf8)
+        try git(root, "add", "--", "README.md")
+        try "More edits\n".write(to: readme, atomically: true, encoding: .utf8)
+        try git(root, "mv", "--", "old name", "renamed name")
+        try "Untracked\n".write(to: root.appending(path: "new\nfile.txt"), atomically: true, encoding: .utf8)
+        try "Ignored\n".write(to: root.appending(path: "ignored.txt"), atomically: true, encoding: .utf8)
+        #expect(try repo.snapshot().changedFileCount == 3)
+        try git(root, "add", "-A")
+        try git(root, "commit", "-m", "Commit working tree changes")
+        #expect(try repo.snapshot().changedFileCount == 0)
+    }
+}
+
+@Test func findsTerminalRepositoryPreferenceAndResolvesSubfolder() throws {
+    try withRepository { root in
+        let nested = root.appending(path: "nested")
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let state = root.appending(path: "preferences/last-repo.json")
+        let preference = RepositoryPreference(file: state)
+        try preference.save(try Repository.open(nested).root)
+        let expected = try git(root, "rev-parse", "--show-toplevel")
+        #expect(preference.load()?.path == expected)
+        try "bad json".write(to: state, atomically: true, encoding: .utf8)
+        #expect(preference.load() == nil)
+    }
+}
+
+private func withRepository(_ body: (URL) throws -> Void) throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "GitBar tests \(UUID())")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try git(root, "init", "-b", "main")
+    try git(root, "config", "user.name", "GitBar test")
+    try git(root, "config", "user.email", "gitbar@example.invalid")
+    try commit(root, file: "README.md", contents: "Base\n", message: "Initial commit")
+    try body(root)
+}
+
+private func commit(_ root: URL, file: String, contents: String, message: String) throws {
+    try contents.write(to: root.appending(path: file), atomically: true, encoding: .utf8)
+    try git(root, "add", "--", file)
+    try git(root, "commit", "-m", message)
+}
+
+@discardableResult
+private func git(_ root: URL, _ arguments: String...) throws -> String {
+    let task = Process()
+    let output = Pipe()
+    task.executableURL = URL(filePath: "/usr/bin/git")
+    task.arguments = ["-C", root.path] + arguments
+    task.standardOutput = output
+    task.standardError = output
+    try task.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    task.waitUntilExit()
+    let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+    guard task.terminationStatus == 0 else { throw TestGitError(text: text) }
+    return text
+}
+
+private struct TestGitError: Error { let text: String }

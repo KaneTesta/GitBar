@@ -1,0 +1,166 @@
+import Foundation
+
+public struct GitFailure: LocalizedError, Sendable {
+    public let message: String
+    public var errorDescription: String? { message }
+}
+
+public struct Branch: Identifiable, Sendable {
+    public let name: String
+    public let tip: String
+    public var id: String { name }
+}
+
+public struct Commit: Identifiable, Sendable {
+    public let id: String
+    public let parents: [String]
+    public let shortID: String
+    public let subject: String
+    public let relativeDate: String
+}
+
+public struct RepositorySnapshot: Sendable {
+    public let currentBranch: String?
+    public let changedFileCount: Int
+    public let branches: [Branch]
+    public let rows: [GraphRow]
+    public let laneCount: Int
+}
+
+public struct Repository: Sendable {
+    public let root: URL
+
+    public static func open(_ folder: URL) throws -> Repository {
+        let root = try Git.run(at: folder, ["rev-parse", "--show-toplevel"])
+        return Repository(root: URL(filePath: root.removeTrailingNewline, directoryHint: .isDirectory))
+    }
+
+    public func snapshot() throws -> RepositorySnapshot {
+        let currentRef = try Git.run(at: root, ["symbolic-ref", "--quiet", "HEAD"], accepting: [0, 1])
+        let current = currentRef.isEmpty ? nil : String(currentRef.removeTrailingNewline.dropFirst("refs/heads/".count))
+        let branchOutput = try Git.run(at: root, [
+            "for-each-ref", "--sort=refname", "--format=%(refname:strip=2)%00%(objectname)", "refs/heads"
+        ])
+        let branches = branchOutput.split(separator: "\n").compactMap { line -> Branch? in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
+            guard fields.count == 2 else { return nil }
+            return Branch(name: String(fields[0]), tip: String(fields[1]))
+        }
+        let head = try Git.run(at: root, ["rev-parse", "--quiet", "--verify", "HEAD"], accepting: [0, 1])
+        var arguments = [
+            "log", "--topo-order", "--branches", "--max-count=180", "--no-show-signature",
+            "--no-notes", "--no-decorate", "--format=%H%x00%P%x00%h%x00%s%x00%ar"
+        ]
+        if !head.isEmpty { arguments.append("HEAD") }
+        arguments.append("--")
+        let log = try Git.run(at: root, arguments)
+        let commits = log.split(separator: "\n").compactMap { line -> Commit? in
+            let fields = line.split(separator: "\0", omittingEmptySubsequences: false)
+            guard fields.count == 5 else { return nil }
+            return Commit(
+                id: String(fields[0]), parents: fields[1].split(separator: " ").map(String.init),
+                shortID: String(fields[2]), subject: String(fields[3]), relativeDate: String(fields[4])
+            )
+        }
+        let graph = CommitGraph(commits: commits, branches: branches, currentBranch: current)
+        return RepositorySnapshot(
+            currentBranch: current, changedFileCount: try changedFileCount(),
+            branches: branches, rows: graph.rows, laneCount: graph.width
+        )
+    }
+
+    private func changedFileCount() throws -> Int {
+        let status = try Git.run(at: root, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--renames"])
+        var records = status.split(separator: "\0").makeIterator()
+        var count = 0
+        while let record = records.next() {
+            switch record.first {
+            case "1", "u", "?":
+                count += 1
+            case "2":
+                count += 1
+                // Renames and copies carry an additional NUL-delimited source path.
+                _ = records.next()
+            default:
+                break
+            }
+        }
+        return count
+    }
+
+    public func switchBranch(to name: String) throws {
+        if name.isEmpty || name.hasPrefix("-") || name.utf8.contains(0) {
+            throw GitFailure(message: "Choose a local Git branch.")
+        }
+        _ = try Git.run(at: root, ["show-ref", "--verify", "--", "refs/heads/\(name)"])
+        _ = try Git.run(at: root, ["switch", "--no-guess", "--", name])
+    }
+
+    public func checkoutCommit(_ id: String) throws {
+        guard [40, 64].contains(id.utf8.count),
+              id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+            throw GitFailure(message: "Choose a commit from the graph.")
+        }
+        _ = try Git.run(at: root, ["switch", "--detach", "--", id])
+    }
+}
+
+/// Uses the same repository preference as the original Terminal app.
+public struct RepositoryPreference: Sendable {
+    public let file: URL
+
+    public init(file: URL = URL.homeDirectory.appending(path: "Library/Application Support/Branchline/last-repo.json")) {
+        self.file = file
+    }
+
+    public func load() -> URL? {
+        guard let data = try? Data(contentsOf: file),
+              let path = try? JSONDecoder().decode(String.self, from: data),
+              path.hasPrefix("/"), !path.utf8.contains(0) else { return nil }
+        return URL(filePath: path, directoryHint: .isDirectory)
+    }
+
+    public func save(_ root: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(root.path).write(to: file, options: .atomic)
+    }
+}
+
+private enum Git {
+    static func run(at root: URL, _ arguments: [String], accepting: [Int32] = [0]) throws -> String {
+        let task = Process()
+        let output = Pipe()
+        // A file keeps stderr separate without blocking Git if it writes to both streams.
+        let errorURL = FileManager.default.temporaryDirectory.appending(path: "gitbar-git-\(UUID())")
+        try Data().write(to: errorURL)
+        defer { try? FileManager.default.removeItem(at: errorURL) }
+        let errorFile = try FileHandle(forUpdating: errorURL)
+        defer { try? errorFile.close() }
+
+        task.executableURL = URL(filePath: "/usr/bin/git")
+        task.arguments = ["--no-pager", "-C", root.path] + arguments
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = output
+        task.standardError = errorFile
+        var environment = ProcessInfo.processInfo.environment
+        environment["GIT_OPTIONAL_LOCKS"] = "0"
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        environment["LC_ALL"] = "C"
+        task.environment = environment
+        try task.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+
+        guard accepting.contains(task.terminationStatus), task.terminationReason == .exit else {
+            try errorFile.seek(toOffset: 0)
+            let errorData = try errorFile.readToEnd() ?? Data()
+            let message = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw GitFailure(message: message.isEmpty ? "Git exited with status \(task.terminationStatus)." : message)
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+private extension String {
+    var removeTrailingNewline: String { hasSuffix("\n") ? String(dropLast()) : self }
+}

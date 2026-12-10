@@ -9,6 +9,12 @@ When the working tree has changes, the dotted row above the graph shows the file
 
 GitBar reuses the repository saved by Branchline. It reads up to 180 commits from the local branches and detached HEAD, refreshes when the popover opens, and runs no periodic background tasks.
 
+## GitHub avatars
+
+GitBar looks up the author of a selected commit when that commit is reachable from a local tracking branch for a `github.com` remote. Public repositories work without signing in. For private repositories, install the GitHub CLI and sign in using `gh auth login --hostname github.com` with an account that can read the repository.
+
+GitBar uses the CLI's existing credentials and sends the remote repository name and commit hash for the lookup. Local author email addresses, file paths, and commit messages stay out of the request. The sidebar uses initials when an avatar is unavailable.
+
 ## Build locally
 
 Requires macOS 26, Xcode 26.2 or later, and Git from the Xcode command line tools. The project has no package dependencies. Open `Package.swift` in Xcode to edit the project.

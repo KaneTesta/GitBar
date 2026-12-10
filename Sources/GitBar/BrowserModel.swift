@@ -21,6 +21,7 @@ final class BrowserModel {
         return nil
     }
     private(set) var selectedDetails: CommitDetails?
+    private(set) var selectedGitHubAvatar: URL?
     private(set) var detailsError: String?
     private(set) var workingTreeError: String?
     private(set) var workingTreeNotice: String?
@@ -29,6 +30,7 @@ final class BrowserModel {
     var commitDescription = ""
     var error: String?
     private let preference: RepositoryPreference
+    private let gitHubAvatars = GitHubAvatarClient()
     private var detailsTask: Task<Void, Never>?
 
     init(preference: RepositoryPreference = RepositoryPreference()) {
@@ -69,13 +71,21 @@ final class BrowserModel {
         guard let repository, selectedCommit?.id != commit.id else { return }
         closeSidebar()
         sidebar = .commit(commit)
+        let avatars = gitHubAvatars
         detailsTask = Task { [weak self] in
             do {
-                let details = try await Task.detached(priority: .userInitiated) {
-                    try Repository.open(repository).commitDetails(commit.id)
+                let (repo, details) = try await Task.detached(priority: .userInitiated) {
+                    let repo = try Repository.open(repository)
+                    return (repo, try repo.commitDetails(commit.id))
                 }.value
                 guard !Task.isCancelled else { return }
                 self?.selectedDetails = details
+                guard let commit = await Task.detached(priority: .utility, operation: {
+                    try? repo.githubCommit(commit.id)
+                }).value, !Task.isCancelled else { return }
+                let avatar = await avatars.avatar(for: commit)
+                guard !Task.isCancelled else { return }
+                self?.selectedGitHubAvatar = avatar
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.detailsError = error.localizedDescription
@@ -95,6 +105,7 @@ final class BrowserModel {
         detailsTask = nil
         sidebar = nil
         selectedDetails = nil
+        selectedGitHubAvatar = nil
         detailsError = nil
     }
 

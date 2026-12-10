@@ -4,6 +4,7 @@ import SwiftUI
 struct CommitSidebar: View {
     let commit: Commit
     let details: CommitDetails?
+    let gitHubAvatar: URL?
     let error: String?
     let close: () -> Void
 
@@ -20,7 +21,7 @@ struct CommitSidebar: View {
             Divider().opacity(0.55)
             if let details {
                 ScrollView {
-                    CommitSidebarContent(details: details)
+                    CommitSidebarContent(details: details, gitHubAvatar: gitHubAvatar)
                         .padding(12)
                 }
                 .id(commit.id)
@@ -74,6 +75,7 @@ struct SidebarHeader<Title: View>: View {
 
 struct CommitSidebarContent: View {
     let details: CommitDetails
+    var gitHubAvatar: URL?
 
     private var changes: [(CommitFile.Kind, Int)] {
         let totals = Dictionary(grouping: details.changedFiles, by: \.kind)
@@ -108,7 +110,7 @@ struct CommitSidebarContent: View {
 
     private var author: some View {
         HStack(spacing: 9) {
-            AuthorIcon(author: details.author)
+            AuthorIcon(author: details.author, avatarURL: gitHubAvatar ?? details.author.githubAvatarURL)
             VStack(alignment: .leading, spacing: 3) {
                 Text(details.author.name.isEmpty ? "Unknown author" : details.author.name)
                     .font(.system(size: 12, weight: .semibold))
@@ -187,10 +189,11 @@ struct CommitSidebarContent: View {
 
 private struct AuthorIcon: View {
     let author: CommitAuthor
+    let avatarURL: URL?
 
     var body: some View {
         Group {
-            if let avatar = author.githubAvatarURL {
+            if let avatar = avatarURL {
                 AsyncImage(url: avatar) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()

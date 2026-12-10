@@ -299,3 +299,24 @@ private struct TestGitError: Error { let text: String }
         #expect(try repo.stashes().map(\.id) == [saved.id])
     }
 }
+
+@Test func githubCommitLookupRequiresATrackingRefForTheMatchingRemote() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let published = try git(root, "rev-parse", "HEAD")
+        try git(root, "remote", "add", "origin", "git@github.com:ExampleOrg/primary.git")
+        try git(root, "remote", "add", "other", "https://github.com/ExampleOrg/mirror.git")
+        try git(root, "remote", "add", "local", "https://github.com.invalid/ExampleOrg/fake.git")
+        try git(root, "update-ref", "refs/remotes/local/main", published)
+        #expect(try repo.githubCommit(published) == nil)
+        try git(root, "update-ref", "refs/remotes/other/main", published)
+        #expect(try repo.githubCommit(published)?.repository.name == "mirror")
+        try git(root, "update-ref", "refs/remotes/origin/main", published)
+        let publishedCommit = try repo.githubCommit(published)
+        let lookup = try #require(publishedCommit)
+        #expect(lookup.repository.name == "primary")
+        #expect(lookup.sha == published)
+        try commit(root, file: "private.txt", contents: "Local work\n", message: "Unpublished")
+        #expect(try repo.githubCommit(git(root, "rev-parse", "HEAD")) == nil)
+    }
+}

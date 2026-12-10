@@ -159,6 +159,33 @@ public struct Repository: Sendable {
         _ = try Git.run(at: root, ["switch", "--detach", "--", id])
     }
 
+    public func githubCommit(_ id: String) throws -> GitHubCommit? {
+        try Self.validateCommitID(id)
+        let refs = try Git.run(at: root, [
+            "for-each-ref", "--contains", id, "--format=%(refname)", "refs/remotes"
+        ]).split(separator: "\n")
+        guard !refs.isEmpty else { return nil }
+
+        let remotes = try Git.run(at: root, ["remote"]).split(separator: "\n").map(String.init)
+            .sorted { $0.utf8.count > $1.utf8.count }
+        // A remote's name can contain slashes, so assign each tracked ref to its longest matching name.
+        let matching = Set(refs.compactMap { ref in
+            remotes.first { ref.hasPrefix("refs/remotes/\($0)/") }
+        })
+        let ordered = matching.sorted {
+            if $0 == "origin" { return $1 != "origin" }
+            if $1 == "origin" { return false }
+            return $0 < $1
+        }
+        for remote in ordered {
+            let url = try Git.run(at: root, ["remote", "get-url", "--", remote]).removeTrailingNewline
+            if let repository = GitHubRepository(remoteURL: url) {
+                return GitHubCommit(repository: repository, sha: id)
+            }
+        }
+        return nil
+    }
+
     public func commitDetails(_ id: String) throws -> CommitDetails {
         try Self.validateCommitID(id)
         let output = try Git.run(at: root, [

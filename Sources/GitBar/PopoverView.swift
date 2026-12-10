@@ -109,6 +109,18 @@ struct PopoverView: View {
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Fetch", systemImage: "arrow.clockwise.circle", action: model.fetch)
                             .disabled(model.busy || model.snapshot?.fetchRemote == nil || model.showingGitHubPicker)
+                        if let snapshot = model.snapshot, snapshot.currentBranch != nil, !model.showingGitHubPicker {
+                            if let upstream = snapshot.remoteUpstream {
+                                Button("Pull from \(upstream)", systemImage: "arrow.down", action: model.pull)
+                                    .disabled(model.busy)
+                                Button("Push to \(upstream)", systemImage: "arrow.up") { model.push(publish: false) }
+                                    .disabled(model.busy)
+                            } else if !snapshot.hasUpstream && snapshot.hasOrigin {
+                                Button("Publish Branch to origin", systemImage: "arrow.up.circle") { model.push(publish: true) }
+                                    .disabled(model.busy || snapshot.rows.isEmpty)
+                            }
+                        }
+                        Divider()
                         Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Divider()

@@ -42,6 +42,8 @@ public struct RepositorySnapshot: Sendable {
     public let upstream: UpstreamStatus?
     public let fetchRemote: String?
     public let hasOrigin: Bool
+    public let hasUpstream: Bool
+    public let remoteUpstream: String?
 
     public let workingTree: [WorkingTreeFile]
     public var changedFileCount: Int { workingTree.count }
@@ -91,7 +93,9 @@ public struct Repository: Sendable {
             currentBranch: current,
             upstream: try tracking.flatMap { try compare(to: $0) },
             fetchRemote: fetchRemote(tracking: tracking, remotes: remotes),
-            hasOrigin: remotes.contains("origin"), workingTree: try workingTreeChanges(),
+            hasOrigin: remotes.contains("origin"), hasUpstream: tracking != nil,
+            remoteUpstream: tracking.flatMap { remotes.contains($0.remote) ? $0.shortName : nil },
+            workingTree: try workingTreeChanges(),
             branches: branches, rows: graph.rows, laneCount: graph.width
         )
     }
@@ -141,6 +145,47 @@ public struct Repository: Sendable {
             throw GitFailure(message: "This repository has no remote to fetch from.")
         }
         _ = try Git.run(at: root, ["fetch", "--no-prune", "--no-recurse-submodules", "--", remote], network: true)
+    }
+
+    public func push(branch: String, publish: Bool = false) throws {
+        guard try currentBranchName() == branch else {
+            throw GitFailure(message: "The current branch changed. Refresh before pushing.")
+        }
+        let local = "refs/heads/\(branch)"
+        let tracking = try upstream(for: branch)
+        let remotes = try remoteNames()
+        let command = ["push", "--no-follow-tags", "--recurse-submodules=no"]
+        if publish {
+            guard tracking == nil, remotes.contains("origin") else {
+                throw GitFailure(message: "Publish is available for branches without an upstream when origin is configured.")
+            }
+            _ = try Git.run(at: root, command + ["--set-upstream", "--", "origin", "\(local):\(local)"], network: true)
+        } else {
+            guard let tracking, remotes.contains(tracking.remote), tracking.destination.hasPrefix("refs/heads/") else {
+                throw GitFailure(message: "This branch has no configured remote branch to push to.")
+            }
+            _ = try Git.run(at: root, command + ["--", tracking.remote, "\(local):\(tracking.destination)"], network: true)
+        }
+    }
+
+    public func pull(branch: String) throws {
+        guard try currentBranchName() == branch else {
+            throw GitFailure(message: "The current branch changed. Refresh before pulling.")
+        }
+        guard let tracking = try upstream(for: branch), try remoteNames().contains(tracking.remote),
+              tracking.destination.hasPrefix("refs/heads/") else {
+            throw GitFailure(message: "This branch has no configured remote branch to pull from.")
+        }
+        do {
+            _ = try Git.run(at: root, ["pull", "--ff-only", "--no-rebase", "--no-autostash",
+                                        "--no-recurse-submodules", "--", tracking.remote, tracking.destination],
+                            network: true)
+        } catch let error as GitFailure {
+            if let comparison = try? compare(to: tracking), comparison.ahead > 0 && comparison.behind > 0 {
+                throw GitFailure(message: "Your branch and its upstream have both changed. Resolve the divergence before pulling.")
+            }
+            throw error
+        }
     }
 
     private func workingTreeChanges() throws -> [WorkingTreeFile] {

@@ -419,3 +419,35 @@ private struct TestGitError: Error { let text: String }
         #expect(try git(root, "rev-parse", "HEAD") == tip)
     }
 }
+
+@Test func publishPushAndPullUseTheCurrentUpstreamWithoutMergingDivergence() throws {
+    try withRepository { root in
+        let remote = root.appending(path: ".git/remote.git")
+        try git(root, "init", "--bare", remote.path)
+        try git(root, "remote", "add", "origin", remote.path)
+        let repo = try Repository.open(root)
+        try repo.push(branch: "main", publish: true)
+        #expect(try repo.snapshot().remoteUpstream == "origin/main")
+        let other = root.appending(path: ".git/other")
+        try git(root, "clone", "-b", "main", remote.path, other.path)
+        try git(other, "config", "user.name", "GitBar test")
+        try git(other, "config", "user.email", "gitbar@example.invalid")
+
+        try commit(root, file: "pushed.txt", contents: "Pushed", message: "Push this")
+        try repo.push(branch: "main")
+        try git(other, "pull", "--ff-only")
+        try commit(other, file: "behind.txt", contents: "Fast-forward", message: "Pull this")
+        try git(other, "push")
+        try repo.pull(branch: "main")
+        #expect(try git(root, "rev-parse", "HEAD") == git(other, "rev-parse", "HEAD"))
+
+        try commit(root, file: "local.txt", contents: "Local", message: "Local work")
+        try commit(other, file: "remote.txt", contents: "Remote", message: "Remote work")
+        try git(other, "push")
+        let before = try git(root, "rev-parse", "HEAD")
+        #expect(throws: GitFailure.self) { try repo.pull(branch: "main") }
+        #expect(throws: GitFailure.self) { try repo.push(branch: "main") }
+        #expect(try git(root, "rev-parse", "HEAD") == before)
+        #expect(try repo.snapshot().upstream?.behind == 1)
+    }
+}

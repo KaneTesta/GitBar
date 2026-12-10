@@ -141,6 +141,18 @@ final class BrowserModel {
         runRemoteAction("Fetching…", completed: "Fetch complete") { try $0.fetch() }
     }
 
+    func push(publish: Bool) {
+        guard let branch = snapshot?.currentBranch else { return }
+        runRemoteAction(publish ? "Publishing…" : "Pushing…", completed: publish ? "Branch published" : "Push complete") {
+            try $0.push(branch: branch, publish: publish)
+        }
+    }
+
+    func pull() {
+        guard let branch = snapshot?.currentBranch else { return }
+        runRemoteAction("Pulling…", completed: "Pull complete") { try $0.pull(branch: branch) }
+    }
+
     private func runRemoteAction(
         _ activity: String, completed: String, operation: @escaping @Sendable (Repository) throws -> Void
     ) {

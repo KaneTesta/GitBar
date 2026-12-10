@@ -9,6 +9,10 @@ When the working tree has changes, the dotted row above the graph shows the file
 
 GitBar remembers the repositories you open and restores the last selection on launch. It also imports the repository saved by Branchline. It reads up to 180 commits from the local branches and detached HEAD, refreshes when the popover opens, and runs no periodic background tasks.
 
+## Clone from GitHub
+
+Open the repository dropdown and choose **Clone from GitHub**. Sign in with `gh auth login --hostname github.com` to browse repositories your account can access. You can also enter `owner/repository` or paste a GitHub URL, including a public repo without signing in. Select a result and choose the parent folder for the checkout. GitBar opens the cloned repository and remembers it in the dropdown.
+
 ## GitHub avatars
 
 GitBar looks up the author of a selected commit when that commit is reachable from a local tracking branch for a `github.com` remote. Public repositories work without signing in. For private repositories, install the GitHub CLI and sign in using `gh auth login --hostname github.com` with an account that can read the repository.

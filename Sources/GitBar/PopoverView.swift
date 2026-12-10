@@ -23,7 +23,9 @@ struct PopoverView: View {
             if let error = model.error {
                 errorBanner(error)
             }
-            if let snapshot = model.snapshot {
+            if model.showingGitHubPicker {
+                GitHubPickerView(model: model)
+            } else if let snapshot = model.snapshot {
                 if showingBranches {
                     branchList(snapshot)
                 } else {
@@ -44,7 +46,7 @@ struct PopoverView: View {
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, minHeight: 140)
             } else {
-                emptyState("Open a Git repository", detail: "Choose a folder to see its commits and switch branches.", symbol: "folder")
+                emptyState("Open a Git repository", detail: "Open a local folder or clone a GitHub repository.", symbol: "folder")
             }
         }
         .padding(12)
@@ -89,9 +91,9 @@ struct PopoverView: View {
                 HStack(spacing: 7) {
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-                            .disabled(model.busy || model.repository == nil)
+                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
-                            .disabled(model.busy || model.repository == nil)
+                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Divider()
                         Button("Quit GitBar", systemImage: "power") { NSApp.terminate(nil) }
                             .disabled(model.busy)
@@ -128,6 +130,7 @@ struct PopoverView: View {
             }
             if !model.repositories.isEmpty { Divider() }
             Button("Open Local Folder…", systemImage: "folder.badge.plus", action: model.chooseRepository)
+            Button("Clone from GitHub…", systemImage: "arrow.down.to.line", action: model.openGitHubPicker)
         } label: {
             HStack(spacing: 6) {
                 Text(model.repository?.lastPathComponent ?? "Choose Repository")
@@ -241,9 +244,6 @@ struct PopoverView: View {
                 Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                Button("Choose Repository…", action: model.chooseRepository)
-                    .buttonStyle(.glass)
-                    .padding(.top, 3)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 150)

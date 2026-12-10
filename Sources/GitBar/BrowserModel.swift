@@ -16,6 +16,8 @@ final class BrowserModel {
     private(set) var snapshot: RepositorySnapshot?
     private(set) var busy = false
     private(set) var checkingOut: String?
+    private(set) var cloning: String?
+    var showingGitHubPicker = false
     private(set) var sidebar: Sidebar?
     var selectedCommit: Commit? {
         if case let .commit(commit) = sidebar { return commit }
@@ -42,12 +44,15 @@ final class BrowserModel {
     }
 
     func refresh() {
-        guard let repository, !busy else { return }
+        guard let repository, !busy, !showingGitHubPicker else { return }
         load(repository, save: false)
     }
 
     func selectRepository(_ folder: URL) {
-        guard folder != repository else { return }
+        if folder == repository {
+            showingGitHubPicker = false
+            return
+        }
         load(folder, save: true)
     }
 
@@ -63,6 +68,28 @@ final class BrowserModel {
         panel.begin { [weak self] result in
             guard result == .OK, let folder = panel.url else { return }
             self?.load(folder, save: true)
+        }
+    }
+
+    func openGitHubPicker() {
+        closeSidebar()
+        error = nil
+        showingGitHubPicker = true
+    }
+
+    func chooseCloneDestination(for source: GitHubRepository) {
+        guard !busy else { return }
+        let panel = NSOpenPanel()
+        panel.message = "Choose a folder for the \(source.name) checkout."
+        panel.prompt = "Clone Here"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = repository?.deletingLastPathComponent()
+        NSApp.activate()
+        panel.begin { [weak self] result in
+            guard result == .OK, let destination = panel.url else { return }
+            self?.load(destination, save: true, cloning: source)
         }
     }
 
@@ -234,15 +261,20 @@ final class BrowserModel {
         }
     }
 
-    private func load(_ folder: URL, save: Bool) {
+    private func load(_ folder: URL, save: Bool, cloning source: GitHubRepository? = nil) {
         guard !busy else { return }
         busy = true
         error = nil
+        cloning = source?.fullName
         Task {
-            defer { busy = false }
+            defer {
+                busy = false
+                cloning = nil
+            }
             do {
                 let (repo, result) = try await Task.detached(priority: .userInitiated) {
-                    let repo = try Repository.open(folder)
+                    let location = if let source { try GitHubClone.clone(source, into: folder) } else { folder }
+                    let repo = try Repository.open(location)
                     return (repo, try repo.snapshot())
                 }.value
                 if self.repository != repo.root {
@@ -256,6 +288,7 @@ final class BrowserModel {
                 self.repository = repo.root
                 snapshot = result
                 if save {
+                    showingGitHubPicker = false
                     repositories = [repo.root] + repositories.filter { $0 != repo.root }
                     do {
                         try preference.save(repo.root)

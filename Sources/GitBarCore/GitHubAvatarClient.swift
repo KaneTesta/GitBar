@@ -71,11 +71,7 @@ public actor GitHubAvatarClient {
     }
 
     private static func authenticatedResponse(for commit: GitHubCommit) -> Data? {
-        let searchPath = ProcessInfo.processInfo.environment["PATH"]?.split(separator: ":").map(String.init) ?? []
-        let directories = ["/opt/homebrew/bin", "/usr/local/bin"] + searchPath.filter { $0.hasPrefix("/") }
-        guard let gh = directories.map({ $0 + "/gh" }).first(where: FileManager.default.isExecutableFile(atPath:)) else {
-            return nil
-        }
+        guard let gh = GitHubCLI.executable else { return nil }
 
         let process = Process()
         let stdout = Pipe()
@@ -84,11 +80,7 @@ public actor GitHubAvatarClient {
             "api", "--hostname", "github.com", commit.endpoint,
             "--jq", "{author: {avatar_url: .author.avatar_url}}"
         ]
-        var environment = ProcessInfo.processInfo.environment
-        environment["GH_PROMPT_DISABLED"] = "1"
-        environment["GH_NO_UPDATE_NOTIFIER"] = "1"
-        environment.removeValue(forKey: "GH_DEBUG")
-        process.environment = environment
+        process.environment = GitHubCLI.environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdout
         process.standardError = FileHandle.nullDevice
@@ -129,5 +121,22 @@ public actor GitHubAvatarClient {
               url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return nil }
         url.queryItems = (url.queryItems ?? []).filter { $0.name != "s" } + [URLQueryItem(name: "s", value: "80")]
         return url.url
+    }
+}
+
+
+enum GitHubCLI {
+    static var executable: String? {
+        let path = ProcessInfo.processInfo.environment["PATH"]?.split(separator: ":").map(String.init) ?? []
+        let directories = ["/opt/homebrew/bin", "/usr/local/bin"] + path.filter { $0.hasPrefix("/") }
+        return directories.map { $0 + "/gh" }.first(where: FileManager.default.isExecutableFile(atPath:))
+    }
+
+    static var environment: [String: String] {
+        var environment = ProcessInfo.processInfo.environment
+        environment["GH_PROMPT_DISABLED"] = "1"
+        environment["GH_NO_UPDATE_NOTIFIER"] = "1"
+        environment.removeValue(forKey: "GH_DEBUG")
+        return environment
     }
 }

@@ -73,6 +73,12 @@ struct StashSidebar: View {
                 .disabled(model.busy)
                 .help("Restore the staged and unstaged changes and keep this stash")
                 .accessibilityLabel("Apply \(stash.reference)")
+            Button("Pop") { model.popStash(stash) }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .disabled(model.busy)
+                .help("Restore the changes and remove this stash if successful")
+                .accessibilityLabel("Pop \(stash.reference)")
         }
         .padding(8)
         .background(.primary.opacity(0.045), in: .rect(cornerRadius: 8))

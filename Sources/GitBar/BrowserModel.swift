@@ -185,6 +185,10 @@ final class BrowserModel {
         performWorkingTreeChange(notice: "Stash applied") { try $0.applyStash(stash) }
     }
 
+    func popStash(_ stash: GitStash) {
+        performWorkingTreeChange(notice: "Stash restored and removed") { try $0.popStash(stash) }
+    }
+
     func commitChanges() {
         guard snapshot?.workingTree.contains(where: \.isStaged) == true else { return }
         let title = commitTitle
@@ -223,6 +227,16 @@ final class BrowserModel {
                 }.value
             } catch {
                 workingTreeError = workingTreeError ?? "Couldn’t refresh changes. \(error.localizedDescription)"
+            }
+            if case .stashes = sidebar {
+                do {
+                    stashes = try await Task.detached(priority: .userInitiated) {
+                        try Repository.open(repository).stashes()
+                    }.value
+                } catch {
+                    stashes = []
+                    workingTreeError = workingTreeError ?? "Couldn’t refresh stashes. \(error.localizedDescription)"
+                }
             }
         }
     }

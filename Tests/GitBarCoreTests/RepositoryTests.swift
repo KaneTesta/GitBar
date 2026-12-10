@@ -320,3 +320,43 @@ private struct TestGitError: Error { let text: String }
         #expect(try repo.githubCommit(git(root, "rev-parse", "HEAD")) == nil)
     }
 }
+
+@Test func poppingAnOlderStashRestoresItsFilesAndKeepsNewerEntries() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let tracked = root.appending(path: "README.md")
+        let untracked = root.appending(path: "note.txt")
+        try "Staged\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try repo.stageAll()
+        try "Unstaged\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try "Note\n".write(to: untracked, atomically: true, encoding: .utf8)
+        try repo.stashChanges()
+        let originalList = try repo.stashes()
+        let selected = try #require(originalList.first)
+
+        try "New stash\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try repo.stashChanges()
+        let newList = try repo.stashes()
+        let newer = try #require(newList.first)
+        #expect(newer.reference == selected.reference)
+
+        try repo.popStash(selected)
+        #expect(try git(root, "show", ":README.md") == "Staged")
+        #expect(try String(contentsOf: tracked, encoding: .utf8) == "Unstaged\n")
+        #expect(try String(contentsOf: untracked, encoding: .utf8) == "Note\n")
+        #expect(try repo.stashes().map(\.objectID) == [newer.objectID])
+    }
+}
+
+@Test func poppingAConflictingStashKeepsTheStashSaved() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        try "Stashed change\n".write(to: root.appending(path: "README.md"), atomically: true, encoding: .utf8)
+        try repo.stashChanges()
+        let stashList = try repo.stashes()
+        let selected = try #require(stashList.first)
+        try commit(root, file: "README.md", contents: "Conflicting change\n", message: "Update readme")
+        #expect(throws: GitFailure.self) { try repo.popStash(selected) }
+        #expect(try repo.stashes().map(\.objectID) == [selected.objectID])
+    }
+}

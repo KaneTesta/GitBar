@@ -133,6 +133,24 @@ public struct Repository: Sendable {
         _ = try Git.run(at: root, ["stash", "apply", "--index", stash.objectID])
     }
 
+    public func popStash(_ stash: GitStash) throws {
+        guard try stashes().filter({ $0.objectID == stash.objectID }).count == 1 else {
+            throw GitFailure(message: "The selected stash is missing or appears more than once. Check the refreshed stash list.")
+        }
+        try applyStash(stash)
+
+        // Stash indices can shift while Git restores the changes. Look up the same object again before dropping it.
+        do {
+            let matches = try stashes().filter { $0.objectID == stash.objectID }
+            guard matches.count == 1, let current = matches.first else {
+                throw GitFailure(message: "The stash list changed during restore.")
+            }
+            _ = try Git.run(at: root, ["stash", "drop", current.reference])
+        } catch {
+            throw GitFailure(message: "Changes restored, but GitBar couldn’t remove the stash. \(error.localizedDescription)")
+        }
+    }
+
     public func commit(title: String, description: String) throws {
         let subject = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !subject.isEmpty, subject.rangeOfCharacter(from: .newlines) == nil else {

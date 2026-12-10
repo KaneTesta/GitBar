@@ -22,13 +22,6 @@ struct PopoverView: View {
             header
             if let error = model.error {
                 errorBanner(error)
-            } else if let activity = model.remoteActivity {
-                ProgressView(activity).controlSize(.mini).padding(.bottom, 8)
-            } else if let notice = model.remoteNotice {
-                Label(notice, systemImage: "checkmark.circle")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.teal)
-                    .padding(.bottom, 8)
             }
             if model.showingGitHubPicker {
                 GitHubPickerView(model: model)
@@ -102,6 +95,8 @@ struct PopoverView: View {
                     .controlSize(.mini)
                     .help("Checking out \(name)")
                     .accessibilityLabel("Checking out \(name)")
+            } else if model.error == nil {
+                remoteFeedback
             }
             GlassEffectContainer(spacing: 7) {
                 HStack(spacing: 7) {
@@ -144,6 +139,37 @@ struct PopoverView: View {
         .padding(.horizontal, 5)
         .padding(.top, 3)
         .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private var remoteFeedback: some View {
+        if let activity = model.remoteActivity {
+            headerFeedback(activity) {
+                ProgressView().controlSize(.mini)
+            }
+        } else if let notice = model.remoteNotice {
+            headerFeedback(notice) {
+                Image(systemName: "checkmark.circle")
+            }
+            .foregroundStyle(.teal)
+        }
+    }
+
+    private func headerFeedback<Icon: View>(_ message: String, @ViewBuilder icon: () -> Icon) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                icon()
+                Text(message).lineLimit(1)
+            }
+            .fixedSize()
+            icon()
+        }
+        .font(.system(size: 11, weight: .medium))
+        .frame(maxWidth: max(16, min(120, compactWidth - 275)), alignment: .trailing)
+        .layoutPriority(1)
+        .help(message)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(message)
     }
 
     private var repositoryMenu: some View {

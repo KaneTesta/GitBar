@@ -37,6 +37,8 @@ swift test
 open ".build/GitBar.app"
 ```
 
+For a test build, use `./build-app.sh --verify`. It builds, checks the signature, and removes the temporary app on exit, including after a failed check. To run a UI check before cleanup, append its command. The script passes the temporary app path as the command's last argument.
+
 The script builds and signs a local application bundle. It uses ad-hoc signing by default. If macOS keeps asking for folder access after rebuilds, sign successive builds with the same Apple Development or Developer ID Application identity.
 
 ```sh

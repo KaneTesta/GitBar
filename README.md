@@ -15,7 +15,7 @@ Click a file in the commit or working-tree sidebar to open its diff in a floatin
 
 Use **Fetch** in the ellipsis menu to update the current branch’s ahead/behind counts. **Push** sends the branch to its configured upstream, and **Publish Branch** sets up tracking on origin. **Pull** only fast-forwards. If both sides have new commits, GitBar leaves your branch in place.
 
-**Pull Requests** in the ellipsis menu lists recent GitHub PRs and places PRs from your current branch first. Click one to open it in GitHub. The list uses your GitHub CLI sign-in.
+**Pull Requests** in the ellipsis menu shows open GitHub PRs by default. Turn on **Show merged** to include recently merged PRs below the open ones. PRs from your current branch are listed first within each group. Click a PR to open it in GitHub. The list uses your GitHub CLI sign-in.
 
 ## Clone from GitHub
 

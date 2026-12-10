@@ -5,23 +5,37 @@ struct PullRequestSidebar: View {
     let repository: URL
     let branch: String?
     let close: () -> Void
+    @State private var showMerged = false
     @State private var result: PullRequestList?
     @State private var error: String?
 
+    private struct Request: Equatable {
+        let branch: String?
+        let showMerged: Bool
+    }
+
     var body: some View {
+        let request = Request(branch: branch, showMerged: showMerged)
         VStack(alignment: .leading, spacing: 0) {
             SidebarHeader(close: close) {
                 Text("Pull Requests").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Toggle("Show merged", isOn: $showMerged)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(.system(size: 11))
             }
             Divider().opacity(0.55)
             if let result {
-                if result.items.isEmpty {
-                    Text("No pull requests").font(.system(size: 12)).foregroundStyle(.secondary)
+                let items = showMerged ? result.items : result.items.filter { $0.state == "OPEN" }
+                if items.isEmpty {
+                    Text(showMerged ? "No open or merged pull requests" : "No open pull requests")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 5) {
-                            ForEach(result.items) { pull in
+                            ForEach(items) { pull in
                                 row(pull, in: result)
                             }
                         }
@@ -45,12 +59,12 @@ struct PullRequestSidebar: View {
         }
         .background(.primary.opacity(0.035), in: .rect(cornerRadius: 15))
         .clipShape(.rect(cornerRadius: 15))
-        .task(id: branch) {
+        .task(id: request) {
             result = nil
             error = nil
             do {
                 let loaded = try await Task.detached(priority: .userInitiated) {
-                    try Repository.open(repository).pullRequests(for: branch)
+                    try Repository.open(repository).pullRequests(for: request.branch, showMerged: request.showMerged)
                 }.value
                 if !Task.isCancelled { result = loaded }
             } catch {

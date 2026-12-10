@@ -297,12 +297,12 @@ public struct Repository: Sendable {
         _ = try Git.run(at: root, ["switch", "--detach", "--", id])
     }
 
-    public func pullRequests(for branch: String?) throws -> PullRequestList {
+    public func pullRequests(for branch: String?, showMerged: Bool = false) throws -> PullRequestList {
         let names = try remoteNames()
         let ordered = names.filter { $0 == "origin" } + names.filter { $0 != "origin" }
         for remote in ordered {
             if let repository = try githubRepository(on: remote) {
-                return try PullRequestList.load(repository: repository, branch: branch)
+                return try PullRequestList.load(repository: repository, branch: branch, showMerged: showMerged)
             }
         }
         throw GitFailure(message: "This repository has no GitHub remote.")

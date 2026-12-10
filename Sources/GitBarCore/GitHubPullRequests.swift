@@ -32,32 +32,44 @@ public struct PullRequestList: Sendable {
         URL(string: "https://github.com/\(repository.fullName)/pull/\(pull.number)")!
     }
 
-    static func load(repository: GitHubRepository, branch: String?) throws -> PullRequestList {
+    static func load(repository: GitHubRepository, branch: String?, showMerged: Bool) throws -> PullRequestList {
         guard let gh = GitHubCLI.executable else {
             throw GitFailure(message: "Install GitHub CLI and run gh auth login to view pull requests.")
         }
 
-        let recent = try list(gh: gh, repository: repository, filters: ["--limit", "30"])
-        let current: [PullRequest]
-        if let branch {
-            current = try list(gh: gh, repository: repository, filters: ["--limit", "15", "--head=\(branch)"])
-                .filter { $0.isFrom(branch: branch, owner: repository.owner) }
-                .sorted { ($0.state == "OPEN" ? 0 : 1) < ($1.state == "OPEN" ? 0 : 1) }
-        } else {
-            current = []
+        return try load(repository: repository, branch: branch, showMerged: showMerged) { state, filters in
+            try list(gh: gh, repository: repository, state: state, filters: filters)
         }
-        let numbers = Set(current.map(\.number))
-        return PullRequestList(repository: repository, items: current + recent.filter { !numbers.contains($0.number) })
+    }
+
+    static func load(
+        repository: GitHubRepository, branch: String?, showMerged: Bool = false,
+        list: (String, [String]) throws -> [PullRequest]
+    ) throws -> PullRequestList {
+        var seen: Set<Int> = []
+        let states = showMerged ? ["open", "merged"] : ["open"]
+        let items = try states.flatMap { state in
+            let recent = try list(state, ["--limit", "30"])
+            let current: [PullRequest]
+            if let branch {
+                current = try list(state, ["--limit", "15", "--head=\(branch)"])
+                    .filter { $0.isFrom(branch: branch, owner: repository.owner) }
+            } else {
+                current = []
+            }
+            return (current + recent).filter { seen.insert($0.number).inserted }
+        }
+        return PullRequestList(repository: repository, items: items)
     }
 
     private static func list(
-        gh: String, repository: GitHubRepository, filters: [String]
+        gh: String, repository: GitHubRepository, state: String, filters: [String]
     ) throws -> [PullRequest] {
         let process = Process()
         let stdout = Pipe()
         process.executableURL = URL(filePath: gh)
         process.arguments = [
-            "pr", "list", "--repo", "github.com/\(repository.fullName)", "--state", "all",
+            "pr", "list", "--repo", "github.com/\(repository.fullName)", "--state", state,
             "--json", "number,title,state,isDraft,headRefName,baseRefName,headRepositoryOwner"
         ] + filters
         process.environment = GitHubCLI.environment

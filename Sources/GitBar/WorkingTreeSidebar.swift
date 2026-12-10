@@ -78,7 +78,12 @@ struct WorkingTreeSidebar: View {
                         ForEach(files) { file in
                             WorkingTreeRow(
                                 file: file, selected: selection.contains(file.id), busy: model.busy,
-                                select: { select(file.id) }, stage: { model.stage([file]) },
+                                select: {
+                                    select(file.id)
+                                    if NSApp.currentEvent?.modifierFlags.contains(.command) != true {
+                                        model.showDiff(for: file)
+                                    }
+                                }, stage: { model.stage([file]) },
                                 unstage: { model.unstage([file]) }
                             )
                         }
@@ -195,7 +200,7 @@ private struct WorkingTreeRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selected ? .isSelected : [])
-            .help("\(file.previousPath.map { "\($0) → \(file.path)" } ?? file.path)\n⌘-click to select multiple files.")
+            .help("\(file.previousPath.map { "\($0) → \(file.path)" } ?? file.path)\nClick to view diff. ⌘-click to select multiple files.")
 
             if file.canStage {
                 IndexButton(symbol: "plus", title: "Stage \(file.path)", disabled: busy, action: stage)

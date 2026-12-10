@@ -360,3 +360,36 @@ private struct TestGitError: Error { let text: String }
         #expect(try repo.stashes().map(\.objectID) == [selected.objectID])
     }
 }
+
+@Test func diffsKeepStagedAndUnstagedEditsSeparateAndPreviewUntrackedFiles() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let tracked = root.appending(path: "README.md")
+        try "Staged\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try repo.stageAll()
+        try "Unstaged\n".write(to: tracked, atomically: true, encoding: .utf8)
+        try "New file\n".write(to: root.appending(path: ":(literal).txt"), atomically: true, encoding: .utf8)
+        let changes = try repo.snapshot().workingTree
+        let staged = try #require(changes.first { $0.path == "README.md" })
+        let untracked = try #require(changes.first { $0.path == ":(literal).txt" })
+        let patches = try repo.diff(for: staged)
+        #expect(patches.map(\.title) == ["Staged", "Unstaged"])
+        #expect(patches[0].patch.contains("+Staged"))
+        #expect(!patches[0].patch.contains("+Unstaged"))
+        #expect(patches[1].patch.contains("+Unstaged"))
+        #expect(try repo.diff(for: untracked).first?.patch.contains("+New file") == true)
+    }
+}
+
+@Test func commitDiffForRootCommitFiltersToTheSelectedPath() throws {
+    try withRepository { root in
+        let repo = try Repository.open(root)
+        let firstID = try git(root, "rev-parse", "HEAD")
+        let details = try repo.commitDetails(firstID)
+        let file = try #require(details.changedFiles.first)
+        try "Later edit\n".write(to: root.appending(path: file.path), atomically: true, encoding: .utf8)
+        let diff = try repo.diff(for: file, in: firstID)
+        #expect(diff.first?.patch.contains("+Base") == true)
+        #expect(diff.first?.patch.contains("Later edit") == false)
+    }
+}

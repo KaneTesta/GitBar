@@ -11,6 +11,7 @@ public struct WorkingTreeFile: Identifiable, Sendable {
     public var path: String { String(decoding: pathData, as: UTF8.self) }
     public var previousPath: String? { previousPathData.map { String(decoding: $0, as: UTF8.self) } }
     public var isStaged: Bool { indexCode != UInt8(ascii: ".") && !isConflicted }
+    var isUntracked: Bool { worktreeCode == UInt8(ascii: "?") }
     public var canStage: Bool { worktreeCode != UInt8(ascii: ".") }
     public var kind: CommitFile.Kind {
         if worktreeCode == UInt8(ascii: "?") { return .added }

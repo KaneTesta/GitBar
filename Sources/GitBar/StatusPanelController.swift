@@ -254,7 +254,7 @@ private struct SidebarPanelContent: View {
         case .commit(let commit):
             CommitSidebar(
                 commit: commit, details: model.selectedDetails, gitHubAvatar: model.selectedGitHubAvatar,
-                error: model.detailsError, close: model.closeSidebar
+                error: model.detailsError, showDiff: { model.showDiff(for: $0, in: commit) }, close: model.closeSidebar
             )
         case .workingTree:
             WorkingTreeSidebar(model: model)

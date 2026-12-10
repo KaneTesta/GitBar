@@ -135,6 +135,20 @@ final class BrowserModel {
         sidebar = .workingTree
     }
 
+    func showDiff(for file: CommitFile, in commit: Commit) {
+        guard let repository else { return }
+        DiffWindowController.shared.show(path: file.path, context: commit.shortID, in: repository) {
+            try $0.diff(for: file, in: commit.id)
+        }
+    }
+
+    func showDiff(for file: WorkingTreeFile) {
+        guard let repository, !busy else { return }
+        DiffWindowController.shared.show(path: file.path, context: "Working tree", in: repository) {
+            try $0.diff(for: file)
+        }
+    }
+
     func closeSidebar() {
         detailsTask?.cancel()
         detailsTask = nil

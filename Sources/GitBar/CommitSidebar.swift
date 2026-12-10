@@ -6,6 +6,7 @@ struct CommitSidebar: View {
     let details: CommitDetails?
     let gitHubAvatar: URL?
     let error: String?
+    let showDiff: (CommitFile) -> Void
     let close: () -> Void
 
     var body: some View {
@@ -21,7 +22,7 @@ struct CommitSidebar: View {
             Divider().opacity(0.55)
             if let details {
                 ScrollView {
-                    CommitSidebarContent(details: details, gitHubAvatar: gitHubAvatar)
+                    CommitSidebarContent(details: details, gitHubAvatar: gitHubAvatar, showDiff: showDiff)
                         .padding(12)
                 }
                 .id(commit.id)
@@ -76,6 +77,7 @@ struct SidebarHeader<Title: View>: View {
 struct CommitSidebarContent: View {
     let details: CommitDetails
     var gitHubAvatar: URL?
+    var showDiff: (CommitFile) -> Void
 
     private var changes: [(CommitFile.Kind, Int)] {
         let totals = Dictionary(grouping: details.changedFiles, by: \.kind)
@@ -165,19 +167,22 @@ struct CommitSidebarContent: View {
                 }
                 LazyVStack(alignment: .leading, spacing: 3) {
                     ForEach(details.changedFiles) { file in
-                        Label {
-                            Text(file.path.replacingOccurrences(of: "\n", with: "⏎"))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .font(.system(size: 11))
-                        } icon: {
-                            Image(systemName: file.kind.symbol)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(file.kind.tint)
-                                .accessibilityHidden(true)
+                        Button { showDiff(file) } label: {
+                            Label {
+                                Text(file.path.replacingOccurrences(of: "\n", with: "⏎"))
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                    .font(.system(size: 11))
+                            } icon: {
+                                Image(systemName: file.kind.symbol)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(file.kind.tint)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 3)
+                            .contentShape(.rect)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 3)
+                        .buttonStyle(.plain)
                         .help(file.previousPath.map { "\($0) → \(file.path)" } ?? file.path)
                         .accessibilityLabel("\(file.kind.rawValue) \(file.path)")
                     }

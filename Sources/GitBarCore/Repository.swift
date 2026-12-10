@@ -26,6 +26,11 @@ public struct GitStash: Identifiable, Sendable {
     public var id: String { reference }
 }
 
+public struct FileDiff: Sendable {
+    public let title: String
+    public let patch: String
+}
+
 public struct RepositorySnapshot: Sendable {
     public let currentBranch: String?
     public let workingTree: [WorkingTreeFile]
@@ -203,6 +208,38 @@ public struct Repository: Sendable {
         }
         return nil
     }
+
+    public func diff(for file: CommitFile, in commit: String) throws -> [FileDiff] {
+        try Self.validateCommitID(commit)
+        let paths = [file.previousPath, file.path].compactMap { $0 }
+        let patch = try Git.run(at: root, ["--literal-pathspecs", "show", "--format=", "--patch",
+            "--root", "--diff-merges=first-parent", "--find-renames", "--no-notes", "--no-show-signature"] + Self.diffOptions + [commit, "--"] + paths)
+        return [FileDiff(title: "Commit", patch: patch)]
+    }
+
+    public func diff(for file: WorkingTreeFile) throws -> [FileDiff] {
+        let options = Self.diffOptions
+        if file.isUntracked {
+            let patch = try Git.run(at: root, ["diff", "--no-index"] + options + ["--", "/dev/null", file.path],
+                                    accepting: [0, 1])
+            return [FileDiff(title: "Untracked", patch: patch)]
+        }
+
+        let paths = [file.previousPath, file.path].compactMap { $0 }
+        let command = ["--literal-pathspecs", "diff", "--find-renames"] + options
+        var diffs: [FileDiff] = []
+        if file.isStaged {
+            let patch = try Git.run(at: root, command + ["--cached", "--"] + paths)
+            diffs.append(FileDiff(title: "Staged", patch: patch))
+        }
+        if file.canStage || file.isConflicted {
+            let patch = try Git.run(at: root, command + ["--"] + paths)
+            diffs.append(FileDiff(title: file.isConflicted ? "Conflicts" : "Unstaged", patch: patch))
+        }
+        return diffs
+    }
+
+    private static let diffOptions = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-relative"]
 
     public func commitDetails(_ id: String) throws -> CommitDetails {
         try Self.validateCommitID(id)

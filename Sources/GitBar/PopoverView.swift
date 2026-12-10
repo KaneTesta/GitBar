@@ -58,6 +58,7 @@ struct PopoverView: View {
         HStack(spacing: 11) {
             VStack(alignment: .leading, spacing: 3) {
                 repositoryMenu
+                    .help(model.repository?.path ?? "GitBar")
                 if let snapshot = model.snapshot {
                     HStack(spacing: 5) {
                         Circle()
@@ -69,6 +70,7 @@ struct PopoverView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(snapshot.currentBranch ?? "Detached HEAD")
                             .accessibilityLabel("Current branch: \(snapshot.currentBranch ?? "Detached HEAD")")
                             .accessibilityIdentifier("current-branch")
                         if let upstream = snapshot.upstream {
@@ -82,7 +84,6 @@ struct PopoverView: View {
                     }
                 }
             }
-            .help(model.repository?.path ?? "GitBar")
             Spacer(minLength: 8)
             if let name = model.checkingOut {
                 ProgressView()

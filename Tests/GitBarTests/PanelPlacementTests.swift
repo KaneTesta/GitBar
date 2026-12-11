@@ -60,3 +60,23 @@ import Testing
     #expect(panel.maxY == screen.maxY - 10)
     #expect(screen.contains(panel))
 }
+
+@Test func panelRecoversFromClippedWidthAndRevealsFromAtLeastCompactWidth() {
+    let placement = PanelPlacement(statusItem: nil, visibleFrame: CGRect(x: 0, y: 48, width: 1440, height: 840))
+    let target = placement.frame(for: CGSize(width: placement.expandedWidth, height: 380))
+    let clippedWidth: CGFloat = 95
+
+    #expect(placement.isTooNarrow(clippedWidth))
+    #expect(!placement.isTooNarrow(placement.compactWidth))
+    #expect(!placement.isTooNarrow(placement.expandedWidth))
+    #expect(placement.sidebarReveal(fromWidth: clippedWidth, to: target).frame(at: 0).width == placement.compactWidth)
+    #expect(placement.sidebarReveal(fromWidth: clippedWidth, to: target).frame(at: 1) == target)
+}
+
+@Test func sidebarRevealStartsWithinTheCurrentDisplayWidth() {
+    let placement = PanelPlacement(statusItem: nil, visibleFrame: CGRect(x: -500, y: 0, width: 500, height: 700))
+    let compact = placement.frame(for: CGSize(width: placement.compactWidth, height: 380))
+    let reveal = placement.sidebarReveal(fromWidth: 756, to: compact)
+    #expect(reveal.frame(at: 0).width == placement.expandedWidth)
+    #expect(reveal.frame(at: 1) == compact)
+}

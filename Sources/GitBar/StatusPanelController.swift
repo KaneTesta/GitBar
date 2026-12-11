@@ -3,7 +3,7 @@ import QuartzCore
 import SwiftUI
 
 @MainActor
-final class StatusPanelController: NSObject {
+final class StatusPanelController: NSObject, NSWindowDelegate {
     private let model = BrowserModel()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let panel = GitBarPanel(
@@ -41,6 +41,7 @@ final class StatusPanelController: NSObject {
         panel.isMovable = false
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.delegate = self
         panel.setAccessibilityLabel("GitBar")
 
         let glass = NSGlassEffectView(frame: CGRect(origin: .zero, size: panel.frame.size))
@@ -69,6 +70,7 @@ final class StatusPanelController: NSObject {
 
     func showPanel() {
         if panel.isVisible {
+            restorePanelWidthIfNeeded()
             panel.makeKeyAndOrderFront(nil)
             return
         }
@@ -83,6 +85,7 @@ final class StatusPanelController: NSObject {
             return
         }
         self.placement = placement
+        panel.minSize.width = placement.compactWidth
 
         let initialFrame = placement.frame(for: targetSize(in: placement))
         targetFrame = initialFrame
@@ -150,7 +153,10 @@ final class StatusPanelController: NSObject {
     private func resize() {
         guard let placement else { return }
         let target = placement.frame(for: targetSize(in: placement))
-        guard target != targetFrame else { return }
+        guard target != targetFrame else {
+            restorePanelWidthIfNeeded()
+            return
+        }
         targetFrame = target
 
         let width = panel.frame.width
@@ -160,13 +166,27 @@ final class StatusPanelController: NSObject {
             return
         }
 
-        let reveal = SidebarReveal(fromWidth: width, to: target)
+        let reveal = placement.sidebarReveal(fromWidth: width, to: target)
         self.reveal = reveal
         revealStart = CACurrentMediaTime()
         setFrame(reveal.frame(at: 0))
         let link = panel.displayLink(target: self, selector: #selector(advanceReveal(_:)))
         displayLink = link
         link.add(to: .main, forMode: .common)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard panel.isVisible, let placement, placement.isTooNarrow(panel.frame.width) else { return }
+        // AppKit sends the notification during resizing. Repair after that resize finishes.
+        Task { @MainActor [weak self] in self?.restorePanelWidthIfNeeded() }
+    }
+
+    private func restorePanelWidthIfNeeded() {
+        guard panel.isVisible, let placement, placement.isTooNarrow(panel.frame.width) else { return }
+        stopReveal()
+        let target = placement.frame(for: targetSize(in: placement))
+        targetFrame = target
+        setFrame(target)
     }
 
     @objc private func advanceReveal(_ link: CADisplayLink) {

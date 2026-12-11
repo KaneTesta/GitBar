@@ -33,6 +33,15 @@ struct PanelPlacement {
         let height = min(content.height.rounded(.up), maximumHeight)
         return CGRect(x: left, y: top - height, width: width, height: height)
     }
+
+    func isTooNarrow(_ width: CGFloat) -> Bool {
+        // Ignore subpixel rounding when AppKit places the window on a display.
+        width < compactWidth - 0.5
+    }
+
+    func sidebarReveal(fromWidth: CGFloat, to target: CGRect) -> SidebarReveal {
+        SidebarReveal(fromWidth: min(max(compactWidth, fromWidth), expandedWidth), to: target)
+    }
 }
 
 struct SidebarReveal {

@@ -40,6 +40,11 @@ final class DiffWindowController {
 }
 
 private final class DiffPanel: NSPanel {
+    override func close() {
+        super.close()
+        contentView = nil
+    }
+
     override func cancelOperation(_ sender: Any?) { close() }
 }
 
@@ -97,8 +102,11 @@ private struct DiffPreview: View {
         .background(.regularMaterial)
         .task {
             do {
-                sections = try await Task.detached(priority: .userInitiated, operation: load).value
+                let result = try await Task.detached(priority: .userInitiated, operation: load).value
+                guard !Task.isCancelled else { return }
+                sections = result
             } catch {
+                guard !Task.isCancelled else { return }
                 self.error = error.localizedDescription
             }
             loading = false

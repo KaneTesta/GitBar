@@ -240,6 +240,7 @@ final class BrowserModel {
         selectedGitHubAvatar = nil
         detailsError = nil
         agentActivity = .loading
+        stashes = []
     }
 
     func stage(_ files: [WorkingTreeFile]) {
@@ -267,7 +268,7 @@ final class BrowserModel {
 
     func setPopoverVisible(_ visible: Bool) {
         popoverVisible = visible
-        if !visible { agentActivity = .loading }
+        if !visible { closeSidebar() }
     }
 
     func monitorAgents(in directory: URL) async {
@@ -297,16 +298,16 @@ final class BrowserModel {
         sidebar = .stashes
         workingTreeError = nil
         workingTreeNotice = nil
-        stashes = []
         busy = true
         Task {
             defer { busy = false }
             do {
-                stashes = try await Task.detached(priority: .userInitiated) {
+                let result = try await Task.detached(priority: .userInitiated) {
                     try Repository.open(repository).stashes()
                 }.value
+                if case .stashes = sidebar { stashes = result }
             } catch {
-                workingTreeError = error.localizedDescription
+                if case .stashes = sidebar { workingTreeError = error.localizedDescription }
             }
         }
     }
@@ -360,12 +361,15 @@ final class BrowserModel {
             }
             if case .stashes = sidebar {
                 do {
-                    stashes = try await Task.detached(priority: .userInitiated) {
+                    let result = try await Task.detached(priority: .userInitiated) {
                         try Repository.open(repository).stashes()
                     }.value
+                    if case .stashes = sidebar { stashes = result }
                 } catch {
-                    stashes = []
-                    workingTreeError = workingTreeError ?? "Couldn’t refresh stashes. \(error.localizedDescription)"
+                    if case .stashes = sidebar {
+                        stashes = []
+                        workingTreeError = workingTreeError ?? "Couldn’t refresh stashes. \(error.localizedDescription)"
+                    }
                 }
             }
         }
@@ -429,7 +433,6 @@ final class BrowserModel {
                     commitDescription = ""
                     workingTreeError = nil
                     workingTreeNotice = nil
-                    stashes = []
                 }
                 self.repository = repo.root
                 snapshot = result

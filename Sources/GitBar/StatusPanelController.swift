@@ -15,7 +15,6 @@ final class StatusPanelController: NSObject, NSWindowDelegate {
     private let canvas = PanelCanvas()
     private let sidebarViewport = NSClipView()
     private var graphHost: NSHostingView<GraphPanelContent>?
-    private var sidebarHost: NSHostingView<SidebarPanelContent>?
     private var graphHeight: CGFloat = 228
     private var placement: PanelPlacement?
     private var targetFrame: CGRect?
@@ -104,23 +103,22 @@ final class StatusPanelController: NSObject, NSWindowDelegate {
         } selectionChanged: { [weak self] in
             self?.resize()
         }
+        if let graphHost {
+            graphHost.rootView = graph
+        } else {
+            let graphHost = NSHostingView(rootView: graph)
+            graphHost.sizingOptions = []
+            canvas.addSubview(graphHost)
+            canvas.addSubview(sidebarViewport)
+            self.graphHost = graphHost
+        }
+
         let sidebar = SidebarPanelContent(
             model: model, width: placement.expandedWidth - placement.compactWidth
         )
-        if let graphHost, let sidebarHost {
-            graphHost.rootView = graph
-            sidebarHost.rootView = sidebar
-        } else {
-            let graphHost = NSHostingView(rootView: graph)
-            let sidebarHost = NSHostingView(rootView: sidebar)
-            graphHost.sizingOptions = []
-            sidebarHost.sizingOptions = []
-            canvas.addSubview(graphHost)
-            sidebarViewport.documentView = sidebarHost
-            canvas.addSubview(sidebarViewport)
-            self.graphHost = graphHost
-            self.sidebarHost = sidebarHost
-        }
+        let sidebarHost = NSHostingView(rootView: sidebar)
+        sidebarHost.sizingOptions = []
+        sidebarViewport.documentView = sidebarHost
         layoutHosts(in: placement)
     }
 
@@ -129,7 +127,7 @@ final class StatusPanelController: NSObject, NSWindowDelegate {
         graphHost?.frame = CGRect(
             x: 0, y: 0, width: placement.compactWidth, height: min(graphHeight, placement.maximumHeight)
         )
-        sidebarHost?.frame = CGRect(
+        sidebarViewport.documentView?.frame = CGRect(
             x: 0, y: 0, width: placement.expandedWidth - placement.compactWidth,
             height: min(SidebarPanelContent.height, placement.maximumHeight)
         )
@@ -234,7 +232,7 @@ final class StatusPanelController: NSObject, NSWindowDelegate {
         stopReveal()
         panel.orderOut(nil)
         model.setPopoverVisible(false)
-        if case .agents = model.sidebar { model.closeSidebar() }
+        sidebarViewport.documentView = nil
         statusItem.button?.state = .off
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         if let keyboardEvents { NSEvent.removeMonitor(keyboardEvents) }

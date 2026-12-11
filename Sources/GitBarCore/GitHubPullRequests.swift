@@ -7,7 +7,50 @@ public struct PullRequest: Decodable, Identifiable, Sendable {
     public let isDraft: Bool
     public let headRefName: String
     public let baseRefName: String
+    let isCrossRepository: Bool?
     private let headRepositoryOwner: Owner?
+    private let statusCheckRollup: [Check]?
+    private let reviewDecision: String?
+    private let mergeable: String?
+
+    public enum CheckStatus: Sendable {
+        case failed, pending, passed, none, unknown, skipped, cancelled
+    }
+
+    private struct Check: Decodable, Sendable {
+        let status: String?
+        let conclusion: String?
+        let state: String?
+
+        var result: CheckStatus {
+            if let status, status != "COMPLETED" {
+                switch status {
+                case "QUEUED", "REQUESTED", "IN_PROGRESS", "PENDING", "WAITING": return .pending
+                default: return .unknown
+                }
+            }
+            switch conclusion ?? state {
+            case "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE": return .failed
+            case "CANCELLED", "STALE": return .cancelled
+            case "EXPECTED", "PENDING": return .pending
+            case "SUCCESS": return .passed
+            case "SKIPPED", "NEUTRAL": return .skipped
+            default: return .unknown
+            }
+        }
+    }
+
+    public var checkStatus: CheckStatus {
+        guard let statusCheckRollup else { return .unknown }
+        guard !statusCheckRollup.isEmpty else { return .none }
+        let results = Set(statusCheckRollup.map(\.result))
+        return [.failed, .pending, .cancelled, .unknown, .passed, .skipped]
+            .first(where: results.contains) ?? .unknown
+    }
+
+    public var changesRequested: Bool { reviewDecision == "CHANGES_REQUESTED" }
+    public var reviewRequired: Bool { reviewDecision == "REVIEW_REQUIRED" }
+    public var hasMergeConflicts: Bool { mergeable == "CONFLICTING" }
 
     private struct Owner: Decodable, Sendable {
         let login: String
@@ -23,6 +66,7 @@ public struct PullRequest: Decodable, Identifiable, Sendable {
 public struct PullRequestList: Sendable {
     public let repository: GitHubRepository
     public let items: [PullRequest]
+    public let fetchedAt = Date()
 
     public var browserURL: URL {
         URL(string: "https://github.com/\(repository.fullName)/pulls")!
@@ -70,7 +114,10 @@ public struct PullRequestList: Sendable {
         process.executableURL = URL(filePath: gh)
         process.arguments = [
             "pr", "list", "--repo", "github.com/\(repository.fullName)", "--state", state,
-            "--json", "number,title,state,isDraft,headRefName,baseRefName,headRepositoryOwner"
+            "--json", [
+                "number", "title", "state", "isDraft", "headRefName", "baseRefName", "headRepositoryOwner",
+                "isCrossRepository", "statusCheckRollup", "reviewDecision", "mergeable"
+            ].joined(separator: ",")
         ] + filters
         process.environment = GitHubCLI.environment
         process.standardInput = FileHandle.nullDevice

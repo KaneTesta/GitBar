@@ -100,6 +100,125 @@ public struct Repository: Sendable {
         )
     }
 
+    public func worktrees() throws -> [Worktree] {
+        let entries = try worktreeEntries()
+        let commonDirectory = try gitCommonDirectory()
+        let currentPath = root.resolvingSymlinksInPath().path
+        return entries.map { entry in
+            let isCurrent = entry.path.resolvingSymlinksInPath().path == currentPath
+            do {
+                guard !entry.isPrunable else {
+                    throw GitFailure(message: "This worktree directory is missing or unavailable.")
+                }
+                let checkout = try openWorktree(entry.path, commonDirectory: commonDirectory)
+                let tracking = try entry.branch.flatMap { try checkout.upstream(for: $0) }
+                let files = try checkout.workingTreeChanges()
+                let blocker: String?
+                do {
+                    blocker = try cleanupBlocker(for: entry, among: entries, isCurrent: isCurrent,
+                                                 files: files, checkout: checkout)
+                } catch {
+                    blocker = "Couldn’t verify that this worktree is safe to remove."
+                }
+                return Worktree(
+                    path: entry.path, head: entry.head, branch: entry.branch, isCurrent: isCurrent,
+                    isLocked: entry.isLocked, files: files,
+                    upstream: tracking.flatMap { try? checkout.compare(to: $0) },
+                    error: nil, removalBlocker: blocker
+                )
+            } catch {
+                return Worktree(
+                    path: entry.path, head: entry.head, branch: entry.branch, isCurrent: isCurrent,
+                    isLocked: entry.isLocked, files: nil, upstream: nil, error: error.localizedDescription,
+                    removalBlocker: "This checkout is unavailable."
+                )
+            }
+        }
+    }
+
+    public func removeWorktrees(_ selected: [Worktree]) throws -> WorktreeCleanupResult {
+        let entries = try worktreeEntries()
+        let commonDirectory = try gitCommonDirectory()
+        let currentPath = root.resolvingSymlinksInPath().path
+        var removedCount = 0
+        var failures: [String] = []
+        var attempted: Set<URL> = []
+        for worktree in selected where attempted.insert(worktree.id).inserted {
+            do {
+                guard let entry = entries.first(where: { $0.path == worktree.path }), !entry.isPrunable else {
+                    throw GitFailure(message: "The checkout is no longer available.")
+                }
+                let checkout = try openWorktree(entry.path, commonDirectory: commonDirectory)
+                let path = entry.path.resolvingSymlinksInPath().path
+                let head = try Git.run(at: checkout.root, ["rev-parse", "--verify", "HEAD"]).removeTrailingNewline
+                guard head == worktree.head, try checkout.currentBranchName() == worktree.branch else {
+                    throw GitFailure(message: "The checked-out revision changed. Review it before removing.")
+                }
+                if let reason = try cleanupBlocker(for: entry, among: entries, isCurrent: path == currentPath,
+                                                   files: checkout.workingTreeChanges(), checkout: checkout) {
+                    throw GitFailure(message: reason)
+                }
+                _ = try Git.run(at: root, ["worktree", "remove", "--", entry.path.path])
+                removedCount += 1
+            } catch {
+                failures.append("\(worktree.name) — \(error.localizedDescription)")
+            }
+        }
+        return WorktreeCleanupResult(removedCount: removedCount, failures: failures)
+    }
+
+    private func worktreeEntries() throws -> [Worktree.Entry] {
+        Worktree.Entry.parse(try Git.run(at: root, ["worktree", "list", "--porcelain", "-z"]))
+    }
+
+    private func cleanupBlocker(for entry: Worktree.Entry, among entries: [Worktree.Entry], isCurrent: Bool,
+                                files: [WorkingTreeFile], checkout: Repository) throws -> String? {
+        if entry.isPrimary { return "The primary checkout stays in place." }
+        if isCurrent { return "This is the current checkout." }
+        if entry.isLocked { return "This worktree is locked." }
+        if !files.isEmpty { return "This worktree has local changes." }
+        let path = entry.path.resolvingSymlinksInPath().path
+        if entries.contains(where: { $0.path.resolvingSymlinksInPath().path.hasPrefix(path + "/") }) {
+            return "Another worktree is inside this directory."
+        }
+        let metadata = try Git.run(at: checkout.root, ["rev-parse", "--absolute-git-dir"]).removeTrailingNewline
+        let operationMarkers = ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD",
+                                "REVERT_HEAD", "BISECT_START", "sequencer"]
+        if operationMarkers.contains(where: { FileManager.default.fileExists(atPath: metadata + "/" + $0) }) {
+            return "A Git operation is in progress."
+        }
+        // Git's normal worktree removal can delete ignored files such as local environment files.
+        let ignored = try Git.runData(at: checkout.root,
+                                      ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"])
+        if !ignored.isEmpty { return "This worktree contains ignored files." }
+        if entry.branch == nil {
+            let refs = try Git.run(at: checkout.root,
+                                   ["for-each-ref", "--count=1", "--format=%(refname)", "--contains=HEAD",
+                                    "refs/heads", "refs/remotes", "refs/tags"])
+            if refs.isEmpty { return "Create a branch or tag to keep this detached commit first." }
+        }
+        return nil
+    }
+
+    public func worktreeDiff(for file: WorkingTreeFile, in worktree: Worktree) throws -> [FileDiff] {
+        let checkout = try openWorktree(worktree.path, commonDirectory: gitCommonDirectory())
+        return try checkout.diff(for: file)
+    }
+
+    private func gitCommonDirectory() throws -> String {
+        let path = try Git.run(at: root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+        return URL(filePath: path.removeTrailingNewline, directoryHint: .isDirectory).resolvingSymlinksInPath().path
+    }
+
+    private func openWorktree(_ path: URL, commonDirectory: String) throws -> Repository {
+        let checkout = try Repository.open(path)
+        guard checkout.root.resolvingSymlinksInPath().path == path.resolvingSymlinksInPath().path,
+              try checkout.gitCommonDirectory() == commonDirectory else {
+            throw GitFailure(message: "This checkout no longer belongs to the selected repository.")
+        }
+        return checkout
+    }
+
     private struct TrackingBranch {
         let ref: String
         let shortName: String

@@ -269,6 +269,11 @@ private struct SidebarPanelContent: View {
             WorkingTreeSidebar(model: model)
         case .stashes:
             StashSidebar(model: model)
+        case .worktrees:
+            if let repository = model.repository {
+                WorktreeSidebar(repository: repository, close: model.closeSidebar)
+                    .id(repository)
+            }
         case .pullRequests:
             if let repository = model.repository {
                 PullRequestSidebar(repository: repository, branch: model.snapshot?.currentBranch, close: model.closeSidebar)

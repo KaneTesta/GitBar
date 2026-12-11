@@ -15,7 +15,11 @@ Click a file in the commit or working-tree sidebar to open its diff in a floatin
 
 Use **Fetch** in the ellipsis menu to update the current branch’s ahead/behind counts. **Push** sends the branch to its configured upstream, and **Publish Branch** sets up tracking on origin. **Pull** only fast-forwards. If both sides have new commits, GitBar leaves your branch in place.
 
-**Pull Requests** in the ellipsis menu shows open GitHub PRs by default. Turn on **Show merged** to include recently merged PRs below the open ones. PRs from your current branch are listed first within each group. Click a PR to open it in GitHub. The list uses your GitHub CLI sign-in.
+**Pull Requests** in the ellipsis menu groups open GitHub PRs when one targets the head branch of another PR in the list. Each stack starts with its base PR and labels the parent of each dependent PR. Turn on **Show merged** to include recently merged PRs. Each row shows the reported check status and flags known review or merge blockers. Use the refresh button to update the list and checks, or click a PR to see the details and logs in GitHub. The list uses your GitHub CLI sign-in.
+
+**Worktrees** in the ellipsis menu discovers the current checkout and linked worktrees. Each row shows the branch or detached commit, changed-file count, and ahead/behind counts when tracking is available. Expand a row to see its path and open a changed file’s diff without switching branches or leaving your current checkout. Use the refresh button after making changes elsewhere.
+
+Expand a worktree and choose **Remove…** to clean it up individually. **Clean Up All…** removes every eligible linked worktree in the selected repository after one confirmation. Cleanup keeps branches and skips the primary and current checkouts, locked worktrees, worktrees with modified tracked files, untracked files, or ignored files, and worktrees with ongoing Git operations or detached commits without a saved reference.
 
 ## Clone from GitHub
 

@@ -112,6 +112,8 @@ struct PopoverView: View {
                             }
                         }
                         Divider()
+                        Button("Worktrees", systemImage: "point.3.connected.trianglepath.dotted", action: model.inspectWorktrees)
+                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Pull Requests", systemImage: "arrow.triangle.branch", action: model.inspectPullRequests)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)

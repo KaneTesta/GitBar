@@ -476,3 +476,128 @@ private struct TestGitError: Error { let text: String }
         #expect(try git(root, "rev-parse", "main") == tip)
     }
 }
+
+@Test func worktreeInspectionShowsIndependentChangesAndUpstreamWithoutSwitchingBranches() throws {
+    try withRepository { root in
+        let parent = root.appending(path: ".git")
+        let feature = parent.appending(component: "agent checkout\nwith newline")
+        let detached = parent.appending(path: "detached")
+        try git(root, "worktree", "add", "-b", "agent/task", feature.path)
+        try git(feature, "branch", "--set-upstream-to=main")
+        try commit(feature, file: "agent.txt", contents: "Committed\n", message: "Agent work")
+        try "Uncommitted agent changes\n".write(to: feature.appending(path: "agent.txt"), atomically: true, encoding: .utf8)
+        try git(root, "worktree", "add", "--detach", detached.path, "HEAD")
+        try git(root, "worktree", "lock", "--reason", "Testing", detached.path)
+
+        let repo = try Repository.open(root)
+        let trees = try repo.worktrees()
+        let linked = try #require(trees.first { $0.branch == "agent/task" })
+        let other = try #require(trees.first { $0.branch == nil })
+        #expect(trees.count == 3)
+        #expect(trees.first?.isCurrent == true)
+        #expect(linked.path.lastPathComponent == feature.lastPathComponent)
+        #expect(linked.upstream?.ahead == 1)
+        #expect(linked.upstream?.behind == 0)
+        #expect(other.isLocked)
+        #expect(!other.head.isEmpty)
+        let file = try #require(linked.files?.first)
+        #expect(linked.files?.count == 1)
+        #expect(try repo.worktreeDiff(for: file, in: linked).first?.patch.contains("+Uncommitted agent changes") == true)
+        #expect(try repo.snapshot().currentBranch == "main")
+        #expect(try repo.snapshot().workingTree.isEmpty)
+    }
+}
+
+@Test func missingWorktreeDoesNotHideHealthyCheckouts() throws {
+    try withRepository { root in
+        let missing = root.appending(path: ".git/missing")
+        try git(root, "worktree", "add", "--detach", missing.path, "HEAD")
+        try FileManager.default.removeItem(at: missing)
+
+        let trees = try Repository.open(root).worktrees()
+        let unavailable = try #require(trees.first { !$0.isCurrent })
+        #expect(trees.first(where: \.isCurrent)?.files?.isEmpty == true)
+        #expect(unavailable.path.lastPathComponent == "missing")
+        #expect(unavailable.files == nil)
+        #expect(unavailable.error != nil)
+    }
+}
+
+@Test func worktreeCleanupRemovesOnlyEligibleCheckoutsAndKeepsTheirBranches() throws {
+    try withRepository { root in
+        let parent = root.appending(path: ".git")
+        let current = parent.appending(path: "current")
+        let first = parent.appending(path: "first")
+        let second = parent.appending(path: "second")
+        let dirty = parent.appending(path: "dirty")
+        let ignored = parent.appending(path: "ignored")
+        let locked = parent.appending(path: "locked")
+        let detached = parent.appending(path: "detached")
+        try "*.local\n".write(to: root.appending(path: ".git/info/exclude"), atomically: true, encoding: .utf8)
+        for path in [current, first, second, dirty, ignored, locked] {
+            try git(root, "worktree", "add", "-b", path.lastPathComponent, path.path)
+        }
+        try commit(first, file: "keep.txt", contents: "Saved\n", message: "Keep this commit")
+        let firstTip = try git(first, "rev-parse", "HEAD")
+        try "unsaved".write(to: dirty.appending(path: "changes.txt"), atomically: true, encoding: .utf8)
+        try "keep locally".write(to: ignored.appending(path: "secret.local"), atomically: true, encoding: .utf8)
+        try git(root, "worktree", "lock", locked.path)
+        try git(root, "worktree", "add", "--detach", detached.path, "HEAD")
+        try commit(detached, file: "detached.txt", contents: "Only here\n", message: "Detached commit")
+
+        let repo = try Repository.open(current)
+        let trees = try repo.worktrees()
+        #expect(Set(trees.filter { $0.removalBlocker == nil }.map { $0.path.lastPathComponent }) == ["first", "second"])
+
+        let firstTree = try #require(trees.first { $0.branch == "first" })
+        #expect(try repo.removeWorktrees([firstTree]).removedCount == 1)
+        #expect(try git(root, "rev-parse", "first") == firstTip)
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(FileManager.default.fileExists(atPath: second.path))
+
+        let report = try repo.removeWorktrees(repo.worktrees())
+        #expect(report.removedCount == 1)
+        #expect(report.failures.count == 6)
+        #expect(try git(root, "rev-parse", "second") == git(root, "rev-parse", "main"))
+        for path in [root, current, dirty, ignored, locked, detached] {
+            #expect(FileManager.default.fileExists(atPath: path.path))
+        }
+    }
+}
+
+@Test func worktreeCleanupRechecksChangesAfterTheUserSelectsIt() throws {
+    try withRepository { root in
+        let linked = root.appending(path: ".git/race")
+        try git(root, "worktree", "add", "-b", "race", linked.path)
+        let repo = try Repository.open(root)
+        let tree = try #require(repo.worktrees().first { $0.branch == "race" })
+        #expect(tree.removalBlocker == nil)
+        try commit(linked, file: "new.txt", contents: "New commit\n", message: "Work after selection")
+        let report = try repo.removeWorktrees([tree])
+        #expect(report.removedCount == 0)
+        #expect(report.failures.count == 1)
+        #expect(FileManager.default.fileExists(atPath: linked.path))
+    }
+}
+
+@Test func worktreeCleanupPreservesAnInProgressGitOperationAndCanRemoveSavedDetachedCheckout() throws {
+    try withRepository { root in
+        let bisect = root.appending(path: ".git/bisect")
+        let detached = root.appending(path: ".git/saved")
+        try git(root, "worktree", "add", "-b", "bisect", bisect.path)
+        try git(root, "worktree", "add", "--detach", detached.path, "HEAD")
+        try git(bisect, "bisect", "start")
+        let repo = try Repository.open(root)
+        let trees = try repo.worktrees()
+        let active = try #require(trees.first { $0.branch == "bisect" })
+        let saved = try #require(trees.first { $0.branch == nil })
+        #expect(active.files?.isEmpty == true)
+        #expect(active.removalBlocker == "A Git operation is in progress.")
+        #expect(saved.removalBlocker == nil)
+        let result = try repo.removeWorktrees([active, saved])
+        #expect(result.removedCount == 1)
+        #expect(result.failures.count == 1)
+        #expect(FileManager.default.fileExists(atPath: bisect.path))
+        #expect(!FileManager.default.fileExists(atPath: detached.path))
+    }
+}

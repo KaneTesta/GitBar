@@ -10,7 +10,11 @@ struct PopoverView: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
+        let monitoredRepository = model.monitoredAgentRepository
         mainColumn
+            .task(id: monitoredRepository) {
+                if let monitoredRepository { await model.monitorAgents(in: monitoredRepository) }
+            }
             .onChange(of: model.repository) {
                 showingBranches = false
                 query = ""
@@ -55,7 +59,8 @@ struct PopoverView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 11) {
+        let agentCounts = model.agentActivity.counts
+        return HStack(spacing: 11) {
             VStack(alignment: .leading, spacing: 3) {
                 repositoryMenu
                     .help(model.repository?.path ?? "GitBar")
@@ -95,6 +100,10 @@ struct PopoverView: View {
             }
             GlassEffectContainer(spacing: 7) {
                 HStack(spacing: 7) {
+                    if !model.showingGitHubPicker, !agentCounts.isEmpty {
+                        AgentActivityButton(counts: agentCounts, open: model.inspectAgents)
+                            .disabled(model.busy)
+                    }
                     Menu {
                         Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
@@ -115,6 +124,8 @@ struct PopoverView: View {
                         Button("Worktrees", systemImage: "point.3.connected.trianglepath.dotted", action: model.inspectWorktrees)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Pull Requests", systemImage: "arrow.triangle.branch", action: model.inspectPullRequests)
+                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                        Button("Agents", systemImage: "bolt.horizontal.circle", action: model.inspectAgents)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
                         Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
                             .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)

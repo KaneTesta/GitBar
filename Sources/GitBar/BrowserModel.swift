@@ -10,7 +10,19 @@ final class BrowserModel {
         case workingTree
         case stashes
         case pullRequests
+        case agents
         case worktrees
+    }
+
+    enum AgentActivity {
+        case loading
+        case loaded(AgentSessionList)
+        case unavailable
+
+        var counts: [AgentProvider: Int] {
+            guard case .loaded(let list) = self else { return [:] }
+            return list.activeCounts
+        }
     }
 
     private(set) var repository: URL?
@@ -23,6 +35,13 @@ final class BrowserModel {
     private(set) var cloning: String?
     var showingGitHubPicker = false
     private(set) var sidebar: Sidebar?
+    private(set) var agentActivity: AgentActivity = .loading
+    private var popoverVisible = false
+
+    var monitoredAgentRepository: URL? {
+        popoverVisible && !showingGitHubPicker ? repository : nil
+    }
+
     var selectedCommit: Commit? {
         if case let .commit(commit) = sidebar { return commit }
         return nil
@@ -249,6 +268,26 @@ final class BrowserModel {
         sidebar = .worktrees
     }
 
+    func setPopoverVisible(_ visible: Bool) {
+        popoverVisible = visible
+        if !visible { agentActivity = .loading }
+    }
+
+    func monitorAgents(in directory: URL) async {
+        while !Task.isCancelled, monitoredAgentRepository == directory {
+            let list = try? await AgentSessionList.load(for: directory)
+            guard !Task.isCancelled, monitoredAgentRepository == directory else { return }
+            agentActivity = list.map(AgentActivity.loaded) ?? .unavailable
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        }
+    }
+
+    func inspectAgents() {
+        guard repository != nil, !busy else { return }
+        closeSidebar()
+        sidebar = .agents
+    }
+
     func inspectPullRequests() {
         guard repository != nil, !busy else { return }
         closeSidebar()
@@ -388,6 +427,7 @@ final class BrowserModel {
                     return (repo, try repo.snapshot())
                 }.value
                 if self.repository != repo.root {
+                    agentActivity = .loading
                     closeSidebar()
                     commitTitle = ""
                     commitDescription = ""

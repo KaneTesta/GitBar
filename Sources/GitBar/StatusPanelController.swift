@@ -91,6 +91,7 @@ final class StatusPanelController: NSObject {
         panel.makeKeyAndOrderFront(nil)
         statusItem.button?.state = .on
         monitorDismissal()
+        model.setPopoverVisible(true)
         model.refresh()
     }
 
@@ -212,6 +213,8 @@ final class StatusPanelController: NSObject {
     private func dismissPanel() {
         stopReveal()
         panel.orderOut(nil)
+        model.setPopoverVisible(false)
+        if case .agents = model.sidebar { model.closeSidebar() }
         statusItem.button?.state = .off
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         if let keyboardEvents { NSEvent.removeMonitor(keyboardEvents) }
@@ -274,6 +277,8 @@ private struct SidebarPanelContent: View {
                 WorktreeSidebar(repository: repository, close: model.closeSidebar)
                     .id(repository)
             }
+        case .agents:
+            AgentSidebar(activity: model.agentActivity, close: model.closeSidebar)
         case .pullRequests:
             if let repository = model.repository {
                 PullRequestSidebar(repository: repository, branch: model.snapshot?.currentBranch, close: model.closeSidebar)

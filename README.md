@@ -21,6 +21,12 @@ Use **Fetch** in the ellipsis menu to update the current branch’s ahead/behind
 
 Expand a worktree and choose **Remove…** to clean it up individually. **Clean Up All…** removes every eligible linked worktree in the selected repository after one confirmation. Cleanup keeps branches and skips the primary and current checkouts, locked worktrees, worktrees with modified tracked files, untracked files, or ignored files, and worktrees with ongoing Git operations or detached commits without a saved reference.
 
+## Live agents
+
+Choose **Agents** in the ellipsis menu to see active local chats for the repository, including its linked worktrees. Each row shows a chat name and a pulsing dot, blue for Codex or orange for Claude Code. Reduce Motion keeps the dot steady. When agents are active, a button next to the ellipsis shows a dot and chat count for each provider. Click it to open the same sidebar. Counts refresh while the popover is open. Click a Codex chat name to open that chat in the desktop app. Use **Hook Setup Help** at the bottom of the sidebar to find the provider setup guides.
+
+The Claude integration uses the local `claude agents --json` command. GitBar looks for the Claude Code CLI on your path, in standard install locations, and in Claude Desktop’s bundled Code installation. The Codex integration reads local chat metadata, writer locks, and turn events. It depends on Codex’s on-disk format and can show a turn as active while it waits for a response that the local log doesn't report. Remote chats and general Claude chats are outside the scope of this view. GitBar does not install agent hooks or send session data over the network.
+
 ## Clone from GitHub
 
 Open the repository dropdown and choose **Clone from GitHub**. Sign in with `gh auth login --hostname github.com` to browse repositories your account can access. You can also enter `owner/repository` or paste a GitHub URL, including a public repo without signing in. Select a result and choose the parent folder for the checkout. GitBar opens the cloned repository and remembers it in the dropdown.

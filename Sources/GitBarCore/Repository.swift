@@ -205,7 +205,7 @@ public struct Repository: Sendable {
         return try checkout.diff(for: file)
     }
 
-    private func gitCommonDirectory() throws -> String {
+    func gitCommonDirectory() throws -> String {
         let path = try Git.run(at: root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
         return URL(filePath: path.removeTrailingNewline, directoryHint: .isDirectory).resolvingSymlinksInPath().path
     }

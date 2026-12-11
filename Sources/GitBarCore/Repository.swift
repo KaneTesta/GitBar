@@ -167,7 +167,7 @@ public struct Repository: Sendable {
         return WorktreeCleanupResult(removedCount: removedCount, failures: failures)
     }
 
-    private func worktreeEntries() throws -> [Worktree.Entry] {
+    func worktreeEntries() throws -> [Worktree.Entry] {
         Worktree.Entry.parse(try Git.run(at: root, ["worktree", "list", "--porcelain", "-z"]))
     }
 

@@ -56,13 +56,18 @@ import Testing
 
     let active = try #require(AgentSession(id: "1", provider: .codex, name: "Active", cwd: subdirectory.path))
     let nested = try #require(AgentSession(id: "2", provider: .codex, name: "Nested", cwd: unrelated.path))
-    let sessions = try AgentSessionList.combine(for: Repository.open(primary), codex: [active, nested, active], claude: nil)
+    let scope = try AgentRepositoryScope(Repository.open(primary))
+    var matches: [URL: Bool] = [:]
+    let local = [active, nested, active].filter { scope.contains($0.directory, cache: &matches) }
+    let sessions = AgentSessionList.combine(codex: local, claude: nil)
     #expect(sessions.sessions.map(\.id) == [active.id])
     #expect(sessions.unavailable == [.claude])
 
-    let fromLinked = try AgentSessionList.combine(for: Repository.open(linked), codex: [], claude: [])
-    #expect(fromLinked.sessions.isEmpty)
-    #expect(fromLinked.unavailable.isEmpty)
+    let linkedScope = try AgentRepositoryScope(Repository.open(linked))
+    matches.removeAll()
+    #expect(linkedScope.contains(primary, cache: &matches))
+    #expect(!linkedScope.contains(unrelated, cache: &matches))
+    #expect(AgentSessionList.combine(codex: [], claude: []).unavailable.isEmpty)
 }
 
 @Test func codexRequiresAnActualWriterAndUnfinishedTurn() throws {
@@ -70,6 +75,12 @@ import Testing
     let locks = home.appending(path: "thread-writer-locks")
     try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: home) }
+
+    let repository = home.appending(path: "repo")
+    let unrelated = home.appending(path: "repo-other")
+    try runGit(at: home, ["init", repository.path])
+    try runGit(at: home, ["init", unrelated.path])
+    let scope = try AgentRepositoryScope(Repository.open(repository))
 
     let id = UUID().uuidString.lowercased()
     let rollout = home.appending(path: "rollout.jsonl")
@@ -87,23 +98,45 @@ import Testing
     let sql = """
         CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT, rollout_path TEXT, name TEXT,
                               title TEXT, archived INTEGER, source TEXT);
-        INSERT INTO threads VALUES ('\(id)', '/repo', '\(rollout.path)', 'Feature work', 'First prompt', 0, 'vscode');
+        INSERT INTO threads VALUES ('\(id)', '\(repository.path)', '\(rollout.path)', 'Feature work', 'First prompt', 0, 'vscode');
         """
     try #require(sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK)
 
     let start = #"{"type":"event_msg","payload":{"type":"task_started","turn_id":"one"}}"#
     let stop = #"{"type":"event_msg","payload":{"type":"task_complete","turn_id":"one"}}"#
     try start.write(to: rollout, atomically: true, encoding: .utf8)
-    #expect(try CodexSessions.load(home: home).isEmpty)
+    #expect(try CodexSessions.load(home: home, scope: scope).isEmpty)
 
     let descriptor = open(lock.path, O_RDWR)
     try #require(descriptor >= 0)
     defer { close(descriptor) }
     try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
-    #expect(try CodexSessions.load(home: home).map(\.name) == ["Feature work"])
+    #expect(try CodexSessions.load(home: home, scope: scope).map(\.name) == ["Feature work"])
+
+    let unrelatedID = UUID().uuidString.lowercased()
+    let unrelatedRollout = home.appending(path: "unrelated.jsonl")
+    let unrelatedLock = locks.appending(path: "\(unrelatedID).lock")
+    try Data().write(to: unrelatedLock)
+    let otherDescriptor = open(unrelatedLock.path, O_RDWR)
+    try #require(otherDescriptor >= 0)
+    defer { close(otherDescriptor) }
+    try #require(flock(otherDescriptor, LOCK_EX | LOCK_NB) == 0)
+    let insert = """
+        INSERT INTO threads VALUES ('\(unrelatedID)', '\(unrelated.path)', '\(unrelatedRollout.path)',
+                                   'Unrelated work', '', 0, 'vscode');
+        """
+    try #require(sqlite3_exec(connection, insert, nil, nil, nil) == SQLITE_OK)
+
+    var reads: [URL] = []
+    let sessions = try CodexSessions.load(home: home, scope: scope) { url in
+        reads.append(url)
+        return Data(start.utf8)
+    }
+    #expect(sessions.map(\.name) == ["Feature work"])
+    #expect(reads == [rollout])
 
     try (start + "\n" + stop).write(to: rollout, atomically: true, encoding: .utf8)
-    #expect(try CodexSessions.load(home: home).isEmpty)
+    #expect(try CodexSessions.load(home: home, scope: scope).isEmpty)
 }
 
 private func runGit(at directory: URL, _ arguments: [String]) throws {

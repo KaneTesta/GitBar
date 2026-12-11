@@ -14,7 +14,7 @@ Let someone working in GitBar see which local coding chats are actively working 
 ## Local integrations
 
 - Use `claude agents --json` to discover Claude Code sessions and show sessions whose reported state indicates active work.
-- The local Codex desktop installation did not expose the app server control socket. Use a held Codex writer lock and an unfinished turn from the local event log to identify live chats, then use the local state database for the display name and repository. This fallback depends on the installed Codex version and may still show a turn waiting for approval. Never infer a live turn solely from a recent chat or a saved title.
+- The local Codex desktop installation did not expose the app server control socket. Use held Codex writer locks and local state database metadata to locate chats in the selected repository and its worktrees. Read those chats’ local event logs to verify their turns are unfinished. This fallback depends on the installed Codex version and may still show a turn waiting for approval. Never infer a live turn solely from a recent chat or a saved title.
 - Resolve the session's working directory to its Git repository, including subdirectories and linked worktrees. Exclude unrelated repositories and deduplicate by provider and session identity.
 
 ## Project structure and style

@@ -49,25 +49,42 @@ public struct AgentSessionList: Sendable {
     public let unavailable: [AgentProvider]
 
     public static func load(for directory: URL) async throws -> Self {
-        let repository = try Repository.open(directory)
-        async let codex = try? CodexSessions.load()
+        let scope = try AgentRepositoryScope(Repository.open(directory))
+        try Task.checkCancellation()
+        async let codex = try? CodexSessions.load(scope: scope)
         async let claude = try? ClaudeSessions.load()
-        return try await combine(for: repository, codex: codex, claude: claude)
+        var matches: [URL: Bool] = [:]
+        let localClaude = await claude?.filter { scope.contains($0.directory, cache: &matches) }
+        return await combine(codex: codex, claude: localClaude)
     }
 
-    static func combine(for repository: Repository, codex: [AgentSession]?, claude: [AgentSession]?) throws -> Self {
-        let commonDirectory = try repository.gitCommonDirectory()
-        var matches: [URL: Bool] = [:]
+    static func combine(codex: [AgentSession]?, claude: [AgentSession]?) -> Self {
         var seen: Set<String> = []
-        let sessions = ((codex ?? []) + (claude ?? [])).filter { session in
-            let directory = session.directory.resolvingSymlinksInPath()
-            let belongs = matches[directory] ?? ((try? Repository.open(directory).gitCommonDirectory()) == commonDirectory)
-            matches[directory] = belongs
-            return belongs && seen.insert(session.id).inserted
-        }
+        let sessions = ((codex ?? []) + (claude ?? [])).filter { seen.insert($0.id).inserted }
         return Self(sessions: sessions.sorted { lhs, rhs in
             let order = lhs.name.localizedStandardCompare(rhs.name)
             return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
         }, unavailable: [.codex, .claude].filter { $0 == .codex ? codex == nil : claude == nil })
+    }
+}
+
+struct AgentRepositoryScope: Sendable {
+    private let commonDirectory: String
+    private let roots: [String]
+
+    init(_ repository: Repository) throws {
+        commonDirectory = try repository.gitCommonDirectory()
+        roots = try repository.worktreeEntries().map { $0.path.resolvingSymlinksInPath().path }
+    }
+
+    func contains(_ directory: URL, cache: inout [URL: Bool]) -> Bool {
+        let directory = directory.resolvingSymlinksInPath()
+        if let match = cache[directory] { return match }
+        let path = directory.path
+        // The common directory check excludes nested repositories and submodules.
+        let belongs = roots.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+            && (try? Repository.open(directory).gitCommonDirectory()) == commonDirectory
+        cache[directory] = belongs
+        return belongs
     }
 }

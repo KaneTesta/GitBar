@@ -3,7 +3,8 @@ import Foundation
 import SQLite3
 
 enum CodexSessions {
-    static func load(home: URL = codexHome) throws -> [AgentSession] {
+    static func load(home: URL = codexHome, scope: AgentRepositoryScope,
+                     readRollout: (URL) throws -> Data = readTail) throws -> [AgentSession] {
         let locks = home.appending(path: "thread-writer-locks")
         var database: OpaquePointer?
         defer { sqlite3_close(database) }
@@ -26,7 +27,9 @@ enum CodexSessions {
         }
 
         let files = try FileManager.default.contentsOfDirectory(at: locks, includingPropertiesForKeys: nil)
-        return files.compactMap { file in
+        var matches: [URL: Bool] = [:]
+        return try files.compactMap { file in
+            try Task.checkCancellation()
             let id = file.deletingPathExtension().lastPathComponent
             guard file.pathExtension == "lock", UUID(uuidString: id) != nil, writerIsPresent(file) else { return nil }
             return id.withCString { identifier in
@@ -42,8 +45,10 @@ enum CodexSessions {
                 else { return nil }
                 let (directory, rollout, title) = (String(cString: cwd), String(cString: path), String(cString: name))
                 guard rollout.hasPrefix("/"),
-                      let tail = try? readTail(URL(filePath: rollout)), hasRunningTurn(in: tail) else { return nil }
-                return AgentSession(id: id, provider: .codex, name: title, cwd: directory)
+                      let session = AgentSession(id: id, provider: .codex, name: title, cwd: directory),
+                      scope.contains(session.directory, cache: &matches),
+                      let tail = try? readRollout(URL(filePath: rollout)), hasRunningTurn(in: tail) else { return nil }
+                return session
             }
         }
     }

@@ -71,9 +71,11 @@ struct CommitGraph {
             maximumWidth = max(maximumWidth, lanes.count)
             while let last = lanes.last, last == nil { lanes.removeLast() }
             let labels = tips[commit.id] ?? []
-            let ordered = labels.filter { $0.name == currentBranch } + labels.filter { $0.name != currentBranch }
+            let current = labels.filter { $0.name == currentBranch }
+            let main = labels.filter { $0.name == "main" && $0.name != currentBranch }
+            let others = labels.filter { $0.name != currentBranch && $0.name != "main" }
             rows.append(GraphRow(
-                commit: commit, branches: ordered, node: GraphTrack(lane: index, color: color),
+                commit: commit, branches: current + main + others, node: GraphTrack(lane: index, color: color),
                 hasIncoming: incoming != nil, through: through, outgoing: edges
             ))
         }

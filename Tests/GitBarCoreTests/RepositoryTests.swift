@@ -24,6 +24,16 @@ import Testing
     }
 }
 
+@Test func mainStaysVisibleBesideTheCurrentBranchOnASharedCommit() throws {
+    try withRepository { root in
+        try git(root, "branch", "alpha")
+        try git(root, "switch", "-c", "topic")
+        let snapshot = try Repository.open(root).snapshot()
+        let row = try #require(snapshot.rows.first)
+        #expect(row.branches.map(\.name) == ["topic", "main", "alpha"])
+    }
+}
+
 @Test func commitDetailsReadMessageAuthorAndChangedFilesWithoutMovingHead() throws {
     try withRepository { root in
         try commit(root, file: "old name.txt", contents: "same contents\n", message: "Add old file")

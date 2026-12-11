@@ -228,25 +228,35 @@ private struct BranchPill: View {
     let action: () -> Void
     @State private var hovered = false
 
+    private var isMain: Bool { name == "main" }
+    private var badgeTint: Color { active ? .teal : isMain ? .orange : tint }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: active ? "checkmark" : "arrow.triangle.branch")
-                    .font(.system(size: 8, weight: .semibold))
+                Image(systemName: isMain ? "crown.fill" : active ? "checkmark" : "arrow.triangle.branch")
+                    .font(.system(size: isMain ? 10 : 8, weight: .semibold))
+                    .foregroundStyle(isMain ? Color.orange : .primary)
                     .accessibilityHidden(true)
                 Text(name)
                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if isMain && active {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
             }
             .foregroundStyle(.primary)
             .padding(.horizontal, 7)
             .frame(minHeight: 22)
-            .background((active ? Color.teal : tint).opacity(hovered ? 0.24 : 0.12), in: Capsule())
-            .overlay { Capsule().strokeBorder((active ? Color.teal : tint).opacity(0.25), lineWidth: 0.7) }
+            .background(badgeTint.opacity(hovered ? 0.24 : 0.12), in: Capsule())
+            .overlay { Capsule().strokeBorder(badgeTint.opacity(0.25), lineWidth: 0.7) }
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: isMain, vertical: false)
         .onHover { hovered = $0 }
         .help(active ? "\(name) (current branch)" : "Check out \(name)")
         .accessibilityLabel(active ? "\(name), current branch" : "Check out \(name)")

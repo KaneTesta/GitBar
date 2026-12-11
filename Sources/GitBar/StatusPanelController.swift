@@ -298,7 +298,11 @@ private struct SidebarPanelContent: View {
                     .id(repository)
             }
         case .agents:
+            let repository = model.monitoredAgentRepository
             AgentSidebar(activity: model.agentActivity, close: model.closeSidebar)
+                .task(id: repository) {
+                    if let repository { await model.monitorAgents(in: repository) }
+                }
         case .pullRequests:
             if let repository = model.repository {
                 PullRequestSidebar(repository: repository, branch: model.snapshot?.currentBranch, close: model.closeSidebar)

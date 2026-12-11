@@ -23,7 +23,7 @@ Expand a worktree and choose **Remove…** to clean it up individually. **Clean 
 
 ## Live agents
 
-Choose **Agents** in the ellipsis menu to see active local chats for the repository, including its linked worktrees. Each row shows a chat name and a pulsing dot, blue for Codex or orange for Claude Code. Reduce Motion keeps the dot steady. When agents are active, a button next to the ellipsis shows a dot and chat count for each provider. Click it to open the same sidebar. Counts refresh while the popover is open. Click a Codex chat name to open that chat in the desktop app. Use **Hook Setup Help** at the bottom of the sidebar to find the provider setup guides.
+Choose **Agents** in the ellipsis menu to see active local chats for the repository, including its linked worktrees. Each row shows a chat name and a steady status dot, blue for Codex or orange for Claude Code. GitBar checks immediately when you open Agents and refreshes every 15 seconds while the sidebar is visible. Click a Codex chat name to open that chat in the desktop app. Use **Hook Setup Help** at the bottom of the sidebar to find the provider setup guides.
 
 The Claude integration uses the local `claude agents --json` command. GitBar looks for the Claude Code CLI on your path, in standard install locations, and in Claude Desktop’s bundled Code installation. The Codex integration reads local chat metadata, writer locks, and turn events. It depends on Codex’s on-disk format and can show a turn as active while it waits for a response that the local log doesn't report. Remote chats and general Claude chats are outside the scope of this view. GitBar does not install agent hooks or send session data over the network.
 

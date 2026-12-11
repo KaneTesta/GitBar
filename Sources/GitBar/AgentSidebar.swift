@@ -117,62 +117,13 @@ struct AgentSidebar: View {
     }
 }
 
-struct AgentActivityButton: View {
-    let counts: [AgentProvider: Int]
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 7) {
-                ForEach(AgentProvider.allCases, id: \.self) { provider in
-                    if let count = counts[provider] {
-                        HStack(spacing: 4) {
-                            AgentLiveDot(provider: provider)
-                            Text(count, format: .number)
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, 2)
-            .fixedSize()
-        }
-        .buttonStyle(.glass)
-        .controlSize(.regular)
-        .help("Open Agents")
-        .accessibilityLabel("Open Agents")
-        .accessibilityValue(accessibilityCounts)
-    }
-
-    private var accessibilityCounts: String {
-        AgentProvider.allCases.compactMap { provider in
-            counts[provider].map { "\(provider.name): \($0) active" }
-        }.joined(separator: ", ")
-    }
-}
-
 private struct AgentLiveDot: View {
     let provider: AgentProvider
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if reduceMotion {
-                dot
-            } else {
-                dot.phaseAnimator([false, true]) { dot, dimmed in
-                    dot.opacity(dimmed ? 0.35 : 1)
-                } animation: { _ in
-                    .easeInOut(duration: 0.8)
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var dot: some View {
         Circle()
             .fill(provider == .codex ? Color.blue : Color.orange)
             .frame(width: 7, height: 7)
+            .accessibilityHidden(true)
     }
 }

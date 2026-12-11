@@ -10,11 +10,7 @@ struct PopoverView: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        let monitoredRepository = model.monitoredAgentRepository
         mainColumn
-            .task(id: monitoredRepository) {
-                if let monitoredRepository { await model.monitorAgents(in: monitoredRepository) }
-            }
             .onChange(of: model.repository) {
                 showingBranches = false
                 query = ""
@@ -59,8 +55,7 @@ struct PopoverView: View {
     }
 
     private var header: some View {
-        let agentCounts = model.agentActivity.counts
-        return HStack(spacing: 11) {
+        HStack(spacing: 11) {
             VStack(alignment: .leading, spacing: 3) {
                 repositoryMenu
                     .help(model.repository?.path ?? "GitBar")
@@ -99,49 +94,43 @@ struct PopoverView: View {
                 remoteFeedback
             }
             GlassEffectContainer(spacing: 7) {
-                HStack(spacing: 7) {
-                    if !model.showingGitHubPicker, !agentCounts.isEmpty {
-                        AgentActivityButton(counts: agentCounts, open: model.inspectAgents)
-                            .disabled(model.busy)
-                    }
-                    Menu {
-                        Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
-                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
-                        Button("Fetch", systemImage: "arrow.clockwise.circle", action: model.fetch)
-                            .disabled(model.busy || model.snapshot?.fetchRemote == nil || model.showingGitHubPicker)
-                        if let snapshot = model.snapshot, snapshot.currentBranch != nil, !model.showingGitHubPicker {
-                            if let upstream = snapshot.remoteUpstream {
-                                Button("Pull from \(upstream)", systemImage: "arrow.down", action: model.pull)
-                                    .disabled(model.busy)
-                                Button("Push to \(upstream)", systemImage: "arrow.up") { model.push(publish: false) }
-                                    .disabled(model.busy)
-                            } else if !snapshot.hasUpstream && snapshot.hasOrigin {
-                                Button("Publish Branch to origin", systemImage: "arrow.up.circle") { model.push(publish: true) }
-                                    .disabled(model.busy || snapshot.rows.isEmpty)
-                            }
+                Menu {
+                    Button("Refresh", systemImage: "arrow.clockwise", action: model.refresh)
+                        .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                    Button("Fetch", systemImage: "arrow.clockwise.circle", action: model.fetch)
+                        .disabled(model.busy || model.snapshot?.fetchRemote == nil || model.showingGitHubPicker)
+                    if let snapshot = model.snapshot, snapshot.currentBranch != nil, !model.showingGitHubPicker {
+                        if let upstream = snapshot.remoteUpstream {
+                            Button("Pull from \(upstream)", systemImage: "arrow.down", action: model.pull)
+                                .disabled(model.busy)
+                            Button("Push to \(upstream)", systemImage: "arrow.up") { model.push(publish: false) }
+                                .disabled(model.busy)
+                        } else if !snapshot.hasUpstream && snapshot.hasOrigin {
+                            Button("Publish Branch to origin", systemImage: "arrow.up.circle") { model.push(publish: true) }
+                                .disabled(model.busy || snapshot.rows.isEmpty)
                         }
-                        Divider()
-                        Button("Worktrees", systemImage: "point.3.connected.trianglepath.dotted", action: model.inspectWorktrees)
-                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
-                        Button("Pull Requests", systemImage: "arrow.triangle.branch", action: model.inspectPullRequests)
-                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
-                        Button("Agents", systemImage: "bolt.horizontal.circle", action: model.inspectAgents)
-                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
-                        Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
-                            .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
-                        Divider()
-                        Button("Quit GitBar", systemImage: "power") { NSApp.terminate(nil) }
-                            .disabled(model.busy)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .frame(width: 17, height: 16)
                     }
-                    .menuIndicator(.hidden)
-                    .buttonStyle(.glass)
-                    .controlSize(.regular)
-                    .help("More actions")
-                    .accessibilityLabel("More actions")
+                    Divider()
+                    Button("Worktrees", systemImage: "point.3.connected.trianglepath.dotted", action: model.inspectWorktrees)
+                        .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                    Button("Pull Requests", systemImage: "arrow.triangle.branch", action: model.inspectPullRequests)
+                        .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                    Button("Agents", systemImage: "bolt.horizontal.circle", action: model.inspectAgents)
+                        .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                    Button("Stashes", systemImage: "tray.2", action: model.inspectStashes)
+                        .disabled(model.busy || model.repository == nil || model.showingGitHubPicker)
+                    Divider()
+                    Button("Quit GitBar", systemImage: "power") { NSApp.terminate(nil) }
+                        .disabled(model.busy)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .frame(width: 17, height: 16)
                 }
+                .menuIndicator(.hidden)
+                .buttonStyle(.glass)
+                .controlSize(.regular)
+                .help("More actions")
+                .accessibilityLabel("More actions")
             }
         }
         .padding(.horizontal, 5)

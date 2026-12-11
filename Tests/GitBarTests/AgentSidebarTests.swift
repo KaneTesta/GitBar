@@ -27,7 +27,7 @@ import Testing
 }
 
 @MainActor
-@Test func agentMonitoringFollowsPopoverVisibilityAndPausesWhileCloning() throws {
+@Test func agentMonitoringRequiresTheVisibleAgentsSidebar() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -38,13 +38,20 @@ import Testing
     #expect(model.monitoredAgentRepository == nil)
 
     model.setPopoverVisible(true)
+    #expect(model.monitoredAgentRepository == nil)
+
+    model.inspectAgents()
     #expect(model.monitoredAgentRepository == model.repository)
+    model.closeSidebar()
+    #expect(model.monitoredAgentRepository == nil)
+
+    model.inspectAgents()
     model.openGitHubPicker()
     #expect(model.monitoredAgentRepository == nil)
 
     model.showingGitHubPicker = false
+    model.inspectAgents()
     #expect(model.monitoredAgentRepository == model.repository)
     model.setPopoverVisible(false)
     #expect(model.monitoredAgentRepository == nil)
-    #expect(model.agentActivity.counts.isEmpty)
 }

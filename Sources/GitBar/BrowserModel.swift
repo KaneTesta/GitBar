@@ -18,11 +18,6 @@ final class BrowserModel {
         case loading
         case loaded(AgentSessionList)
         case unavailable
-
-        var counts: [AgentProvider: Int] {
-            guard case .loaded(let list) = self else { return [:] }
-            return list.activeCounts
-        }
     }
 
     private(set) var repository: URL?
@@ -39,7 +34,8 @@ final class BrowserModel {
     private var popoverVisible = false
 
     var monitoredAgentRepository: URL? {
-        popoverVisible && !showingGitHubPicker ? repository : nil
+        guard popoverVisible, !showingGitHubPicker, case .agents = sidebar else { return nil }
+        return repository
     }
 
     var selectedCommit: Commit? {
@@ -243,6 +239,7 @@ final class BrowserModel {
         selectedDetails = nil
         selectedGitHubAvatar = nil
         detailsError = nil
+        agentActivity = .loading
     }
 
     func stage(_ files: [WorkingTreeFile]) {
@@ -278,7 +275,7 @@ final class BrowserModel {
             let list = try? await AgentSessionList.load(for: directory)
             guard !Task.isCancelled, monitoredAgentRepository == directory else { return }
             agentActivity = list.map(AgentActivity.loaded) ?? .unavailable
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
         }
     }
 
@@ -427,7 +424,6 @@ final class BrowserModel {
                     return (repo, try repo.snapshot())
                 }.value
                 if self.repository != repo.root {
-                    agentActivity = .loading
                     closeSidebar()
                     commitTitle = ""
                     commitDescription = ""

@@ -59,7 +59,6 @@ import Testing
     let sessions = try AgentSessionList.combine(for: Repository.open(primary), codex: [active, nested, active], claude: nil)
     #expect(sessions.sessions.map(\.id) == [active.id])
     #expect(sessions.unavailable == [.claude])
-    #expect(sessions.activeCounts == [.codex: 1])
 
     let fromLinked = try AgentSessionList.combine(for: Repository.open(linked), codex: [], claude: [])
     #expect(fromLinked.sessions.isEmpty)
@@ -116,16 +115,6 @@ private func runGit(at directory: URL, _ arguments: [String]) throws {
     try command.run()
     command.waitUntilExit()
     try #require(command.terminationStatus == 0)
-}
-
-@Test func agentCountsCountOnlyProvidersWithChatsInTheSelectedRepository() throws {
-    let codex = try #require(AgentSession(id: "1", provider: .codex, name: "One", cwd: "/repo"))
-    let another = try #require(AgentSession(id: "2", provider: .codex, name: "Two", cwd: "/repo"))
-    let claude = try #require(AgentSession(id: "1", provider: .claude, name: "Three", cwd: "/repo"))
-
-    #expect(AgentSessionList(sessions: [codex, another, claude], unavailable: []).activeCounts == [.codex: 2, .claude: 1])
-    #expect(AgentSessionList(sessions: [claude], unavailable: [.codex]).activeCounts == [.claude: 1])
-    #expect(AgentSessionList(sessions: [], unavailable: []).activeCounts.isEmpty)
 }
 
 @Test func onlyValidCodexThreadIDsHaveDesktopLinks() throws {

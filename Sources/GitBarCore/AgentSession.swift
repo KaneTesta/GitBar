@@ -48,12 +48,6 @@ public struct AgentSessionList: Sendable {
     public let sessions: [AgentSession]
     public let unavailable: [AgentProvider]
 
-    public var activeCounts: [AgentProvider: Int] {
-        sessions.reduce(into: [:]) { counts, session in
-            counts[session.provider, default: 0] += 1
-        }
-    }
-
     public static func load(for directory: URL) async throws -> Self {
         let repository = try Repository.open(directory)
         async let codex = try? CodexSessions.load()

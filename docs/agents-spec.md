@@ -7,9 +7,9 @@ Let someone working in GitBar see which local coding chats are actively working 
 ## Interface
 
 - Add **Agents** to the ellipsis menu next to **Pull Requests**. Open and dismiss it using the existing sidebar pattern.
-- Each row shows the chat name and a small pulsing dot. Use blue for Codex and orange for Claude Code. With Reduce Motion enabled, show a steady dot. VoiceOver identifies the provider.
+- Each row shows the chat name and a small steady dot. Use blue for Codex and orange for Claude Code. VoiceOver identifies the provider.
 - Use the provider's chat name where available and a short provider-specific fallback for unnamed chats. Keep transcripts, prompts, paths, and actions out of the rows.
-- Refresh while the sidebar is visible. Show an empty state when there are no active chats. If a provider is unavailable, indicate that separately so the empty list does not imply its chats are idle.
+- Check on open and refresh every 15 seconds while the sidebar is visible. No checks run for a header badge. Show an empty state when there are no active chats. If a provider is unavailable, indicate that separately so the empty list does not imply its chats are idle.
 
 ## Local integrations
 
@@ -33,7 +33,7 @@ struct AgentSession: Identifiable {
 
 - Run `swift test` with fixtures for active, idle, waiting, and malformed provider records. Cover linked worktrees, unrelated repositories, and one provider missing while the other still works.
 - Run `./build-app.sh --verify` to verify the native app build.
-- Verify sidebar opening, repository switching, both dot colors, Reduce Motion, and session removal after a turn ends. Check real sessions for each provider where available and record any unverified case.
+- Verify sidebar opening, repository switching, both dot colors, and session removal after a turn ends. Check real sessions for each provider where available and record any unverified case.
 
 ## Boundaries
 

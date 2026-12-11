@@ -39,6 +39,7 @@ struct AgentSidebar: View {
                                                         in: .rect(cornerRadius: 6)
                                                     )
                                             }
+                                            .pointerStyle(.link)
                                             .onHover { isHovering in
                                                 if isHovering {
                                                     hoveredCodexChat = session.id

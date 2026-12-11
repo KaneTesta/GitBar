@@ -347,6 +347,7 @@ private struct BranchChoice: View {
     let isCurrent: Bool
     let action: () -> Void
     @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -369,12 +370,13 @@ private struct BranchChoice: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 32)
-            .background((isCurrent ? Color.teal : Color.primary).opacity(isCurrent || hovered ? 0.09 : 0),
+            .background((isCurrent ? Color.teal : Color.primary).opacity(isCurrent || (isEnabled && hovered) ? 0.09 : 0),
                         in: .rect(cornerRadius: 9))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(isCurrent)
+        .pointerStyle(isEnabled && !isCurrent ? .link : .default)
         .onHover { hovered = $0 }
         .help(isCurrent ? "\(branch.name) (current branch)" : "Check out \(branch.name)")
         .accessibilityLabel(isCurrent ? "\(branch.name), current branch" : "Check out \(branch.name)")

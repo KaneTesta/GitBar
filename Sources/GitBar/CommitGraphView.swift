@@ -30,6 +30,7 @@ struct CommitGraphView: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .pointerStyle(.link)
                 .help("Open staging and commit")
                 .accessibilityIdentifier("uncommitted-changes")
             }
@@ -145,6 +146,7 @@ private struct CommitRow: View {
                 .frame(width: laneWidth, height: height)
                 .contentShape(.rect)
                 .gesture(commitClicks)
+                .pointerStyle(.link)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 if !row.branches.isEmpty {
@@ -177,6 +179,7 @@ private struct CommitRow: View {
                 .padding(.vertical, row.branches.isEmpty ? 9 : 2)
                 .contentShape(.rect)
                 .gesture(commitClicks)
+                .pointerStyle(.link)
                 .help("\(row.commit.subject) · \(row.commit.relativeDate)\nClick for details. Double-click to check out this revision.")
                 .contextMenu {
                     Button("Show Commit Details") { inspectCommit(row.commit) }
@@ -227,6 +230,7 @@ private struct BranchPill: View {
     let tint: Color
     let action: () -> Void
     @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
 
     private var isMain: Bool { name == "main" }
     private var badgeTint: Color { active ? .teal : isMain ? .orange : tint }
@@ -251,12 +255,13 @@ private struct BranchPill: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 7)
             .frame(minHeight: 22)
-            .background(badgeTint.opacity(hovered ? 0.24 : 0.12), in: Capsule())
+            .background(badgeTint.opacity(isEnabled && hovered ? 0.24 : 0.12), in: Capsule())
             .overlay { Capsule().strokeBorder(badgeTint.opacity(0.25), lineWidth: 0.7) }
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: isMain, vertical: false)
+        .pointerStyle(isEnabled ? .link : .default)
         .onHover { hovered = $0 }
         .help(active ? "\(name) (current branch)" : "Check out \(name)")
         .accessibilityLabel(active ? "\(name), current branch" : "Check out \(name)")
